@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"bbs/internal/config"
+	"bbs/internal/mailer"
 	"bbs/internal/task"
 )
 
@@ -23,6 +24,7 @@ func main() {
 
 	server := task.NewServer(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
 	mux := task.NewMux()
+	mux.HandleFunc(task.TypeSendMail, task.HandleSendMail(mailer.New(cfg, logger)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

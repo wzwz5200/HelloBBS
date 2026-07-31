@@ -1,9 +1,14 @@
 package task
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/hibiken/asynq"
+
+	"bbs/internal/mailer"
 )
 
 func NewServer(redisAddr, redisPassword string, redisDB int) *asynq.Server {
@@ -22,4 +27,37 @@ func NewClient(redisAddr, redisPassword string, redisDB int) *asynq.Client {
 
 func NewMux() *asynq.ServeMux {
 	return asynq.NewServeMux()
+}
+
+const TypeSendMail = "mail:send"
+
+type SendMailPayload struct {
+	To      string `json:"to"`
+	Subject string `json:"subject"`
+	HTML    string `json:"html"`
+}
+
+func EnqueueSendMail(client *asynq.Client, to, subject, html string) error {
+	if client == nil {
+		return errors.New("asynq client 为 nil")
+	}
+	if to == "" {
+		return errors.New("收件人为空")
+	}
+	payload, err := json.Marshal(SendMailPayload{To: to, Subject: subject, HTML: html})
+	if err != nil {
+		return err
+	}
+	_, err = client.Enqueue(asynq.NewTask(TypeSendMail, payload))
+	return err
+}
+
+func HandleSendMail(m mailer.Mailer) asynq.HandlerFunc {
+	return func(ctx context.Context, t *asynq.Task) error {
+		var p SendMailPayload
+		if err := json.Unmarshal(t.Payload(), &p); err != nil {
+			return err
+		}
+		return m.Send(p.To, p.Subject, p.HTML)
+	}
 }
