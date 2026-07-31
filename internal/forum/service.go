@@ -151,6 +151,47 @@ func (s *Service) ThreadDetail(ctx context.Context, id, userID int64) (*ThreadDT
 	return &dto, nil
 }
 
+func (s *Service) UpdateThread(ctx context.Context, id, userID int64, title, content string) (*ThreadDTO, error) {
+	thread, err := s.repo.FindThreadByID(id)
+	if err == ErrNotFound {
+		return nil, response.NewError("thread_not_found", "帖子不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if thread.AuthorID != userID {
+		return nil, response.NewError("forbidden", "只能编辑自己的帖子", 403)
+	}
+	title = strings.TrimSpace(title)
+	content = strings.TrimSpace(content)
+	if len([]rune(title)) < 3 || len([]rune(title)) > 100 {
+		return nil, response.NewError("title_invalid", "标题需为 3-100 字", 400)
+	}
+	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
+		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
+	}
+	if err := s.repo.UpdateThreadContent(id, title, content); err != nil {
+		return nil, err
+	}
+	thread.Title, thread.Content = title, content
+	dto := toThreadDTO(thread, false, false)
+	return &dto, nil
+}
+
+func (s *Service) DeleteThread(ctx context.Context, id, userID int64) error {
+	thread, err := s.repo.FindThreadByID(id)
+	if err == ErrNotFound {
+		return response.NewError("thread_not_found", "帖子不存在", 404)
+	}
+	if err != nil {
+		return err
+	}
+	if thread.AuthorID != userID {
+		return response.NewError("forbidden", "只能删除自己的帖子", 403)
+	}
+	return s.repo.SoftDeleteThread(id)
+}
+
 func (s *Service) CreateBoard(ctx context.Context, p CreateBoardParams) (*BoardDTO, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	p.Slug = strings.TrimSpace(p.Slug)

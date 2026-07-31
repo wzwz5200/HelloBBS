@@ -85,6 +85,37 @@ func (h *Handler) ThreadDetail(c fiber.Ctx) error {
 	return response.OK(c, thread)
 }
 
+func (h *Handler) UpdateThread(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	var body createThreadBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	thread, err := h.svc.UpdateThread(ctx, id, middleware.UserID(c), body.Title, body.Content)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, thread)
+}
+
+func (h *Handler) DeleteThread(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.DeleteThread(ctx, id, middleware.UserID(c)); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "已删除"})
+}
+
 func parsePagination(c fiber.Ctx) (int, int) {
 	page := fiber.Query[int](c, "page", 1)
 	if page < 1 {
