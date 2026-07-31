@@ -44,3 +44,29 @@ func Role(c fiber.Ctx) string {
 	}
 	return ""
 }
+
+func RequireRole(roles ...string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		role := Role(c)
+		for _, r := range roles {
+			if role == r {
+				return c.Next()
+			}
+		}
+		return response.WriteError(c, response.NewError("forbidden", "没有权限", fiber.StatusForbidden))
+	}
+}
+
+func OptionalAuth(secret string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		header := c.Get("Authorization")
+		if strings.HasPrefix(header, "Bearer ") {
+			token := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
+			if claims, err := auth.ParseAccessToken(token, secret); err == nil {
+				c.Locals(LocalsUserID, claims.UserID)
+				c.Locals(LocalsRole, claims.Role)
+			}
+		}
+		return c.Next()
+	}
+}
