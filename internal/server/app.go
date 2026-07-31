@@ -142,6 +142,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	adminOnly.Delete("/sensitive-words/:id", adminHandler.DeleteSensitiveWord)
 
 	app.Get("/uploads/*", static.New(cfg.UploadDir))
+	registerDocs(app)
 
 	app.Get("/healthz", func(c fiber.Ctx) error {
 		return response.OK(c, map[string]string{"status": "ok"})

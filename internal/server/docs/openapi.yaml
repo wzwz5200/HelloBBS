@@ -1,0 +1,441 @@
+openapi: 3.0.3
+info:
+  title: BBS API
+  version: 1.0.0
+  description: BBS 论坛后端 API(第一期)
+servers:
+  - url: /
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        code:
+          type: string
+          example: ok
+        message:
+          type: string
+          example: ok
+        data:
+          type: object
+        request_id:
+          type: string
+    User:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        username: { type: string, example: alice }
+        email: { type: string, example: alice@example.com }
+        role: { type: string, example: user }
+        status: { type: string, example: normal }
+        avatar_url: { type: string }
+        bio: { type: string }
+        email_verified_at: { type: string, nullable: true }
+        created_at: { type: string }
+    Thread:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        content: { type: string }
+        is_sticky: { type: boolean }
+        is_essence: { type: boolean }
+        view_count: { type: integer }
+        reply_count: { type: integer }
+        like_count: { type: integer }
+        created_at: { type: string }
+    Post:
+      type: object
+      properties:
+        id: { type: integer }
+        thread_id: { type: integer }
+        parent_id: { type: integer, nullable: true }
+        content: { type: string }
+        like_count: { type: integer }
+        created_at: { type: string }
+    Page:
+      type: object
+      properties:
+        items: { type: array, items: { type: object } }
+        total: { type: integer }
+        page: { type: integer }
+        page_size: { type: integer }
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: 注册
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password]
+              properties:
+                username: { type: string, example: alice }
+                email: { type: string, example: alice@example.com }
+                password: { type: string, example: Password123 }
+                captcha_id: { type: string }
+                captcha_code: { type: string }
+      responses:
+        "201":
+          description: 注册成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "400": { description: 参数错误 }
+        "409": { description: 用户名或邮箱已占用 }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: 登录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username_or_email, password]
+              properties:
+                username_or_email: { type: string, example: alice }
+                password: { type: string, example: Password123 }
+                captcha_id: { type: string }
+                captcha_code: { type: string }
+      responses:
+        "200":
+          description: 登录成功,返回 access_token / refresh_token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "401": { description: 用户名或密码错误 }
+        "403": { description: 账号被封禁 }
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: 刷新令牌(轮换)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { description: 新令牌对 }
+        "401": { description: 刷新令牌无效 }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: 退出(撤销刷新令牌)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200": { description: 已退出 }
+  /api/v1/boards:
+    get:
+      tags: [forum]
+      summary: 版块列表
+      responses:
+        "200":
+          description: 可见版块列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+  /api/v1/threads:
+    get:
+      tags: [forum]
+      summary: 帖子列表
+      parameters:
+        - { name: board, in: query, schema: { type: string }, description: 版块 slug }
+        - { name: sort, in: query, schema: { type: string, enum: [latest, hot] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200":
+          description: 分页帖子列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Page" }
+    post:
+      tags: [forum]
+      summary: 发帖
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [board_slug, title, content]
+              properties:
+                board_slug: { type: string, example: general }
+                title: { type: string, example: 新人报到 }
+                content: { type: string, example: 大家好 }
+      responses:
+        "201": { description: 发帖成功 }
+        "400": { description: 标题/内容/敏感词问题 }
+        "401": { description: 未登录 }
+  /api/v1/threads/{id}:
+    get:
+      tags: [forum]
+      summary: 帖子详情(浏览量 +1)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 帖子详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+        "404": { description: 帖子不存在 }
+  /api/v1/threads/{id}/posts:
+    get:
+      tags: [forum]
+      summary: 回复列表(支持楼中楼 parent_id)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200":
+          description: 分页回复
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Page" }
+    post:
+      tags: [forum]
+      summary: 回复帖子
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string }
+                parent_id: { type: integer, description: 楼中楼父回复 ID }
+      responses:
+        "201": { description: 回复成功 }
+  /api/v1/threads/{id}/like:
+    post:
+      tags: [forum]
+      summary: 点赞/取消点赞帖子
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 返回 liked 与 like_count
+  /api/v1/threads/{id}/favorite:
+    post:
+      tags: [forum]
+      summary: 收藏/取消收藏
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 返回 favorited
+  /api/v1/search:
+    get:
+      tags: [search]
+      summary: 全文搜索(标题加权)
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2 } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        "200":
+          description: 搜索结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Page" }
+        "400": { description: 关键词过短 }
+  /api/v1/users/me:
+    get:
+      tags: [user]
+      summary: 当前用户资料
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: 用户资料
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Envelope" }
+  /api/v1/users/me/avatar:
+    post:
+      tags: [user]
+      summary: 上传头像(multipart file,<=2MB)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 返回 avatar_url
+  /api/v1/users/me/notifications:
+    get:
+      tags: [interaction]
+      summary: 通知列表
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: 分页通知
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Page" }
+  /api/v1/users/me/notifications/unread-count:
+    get:
+      tags: [interaction]
+      summary: 通知未读数
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: 返回 unread
+  /api/v1/users/me/messages:
+    get:
+      tags: [interaction]
+      summary: 私信会话列表
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: 会话列表 }
+    post:
+      tags: [interaction]
+      summary: 发送私信
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipient_id, content]
+              properties:
+                recipient_id: { type: integer }
+                content: { type: string }
+      responses:
+        "201": { description: 发送成功 }
+  /api/v1/users/{id}/follow:
+    post:
+      tags: [interaction]
+      summary: 关注/取消关注用户
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 返回 following
+  /api/v1/reports:
+    post:
+      tags: [admin]
+      summary: 举报(thread/post/user)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_type, target_id, reason]
+              properties:
+                target_type: { type: string, enum: [thread, post, user] }
+                target_id: { type: integer }
+                reason: { type: string, minLength: 5 }
+      responses:
+        "201": { description: 举报成功 }
+  /api/v1/admin/reports:
+    get:
+      tags: [admin]
+      summary: 举报列表(版主/管理员)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, processed, rejected] } }
+      responses:
+        "200":
+          description: 分页举报
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Page" }
+        "403": { description: 无权限 }
+  /api/v1/admin/reports/{id}/process:
+    post:
+      tags: [admin]
+      summary: 处理举报(dismiss/delete_thread/delete_post/ban_user)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [dismiss, delete_thread, delete_post, ban_user] }
+                note: { type: string }
+      responses:
+        "200": { description: 已处理 }
+  /api/v1/admin/users/{id}/ban:
+    post:
+      tags: [admin]
+      summary: 封禁用户(管理员)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        "200": { description: 已封禁 }
+  /api/v1/admin/sensitive-words:
+    get:
+      tags: [admin]
+      summary: 敏感词列表(管理员)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: 敏感词列表 }
+    post:
+      tags: [admin]
+      summary: 新增敏感词(管理员)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [word]
+              properties:
+                word: { type: string }
+      responses:
+        "201": { description: 新增成功 }
