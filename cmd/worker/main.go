@@ -8,7 +8,9 @@ import (
 	"syscall"
 
 	"bbs/internal/config"
+	"bbs/internal/database"
 	"bbs/internal/mailer"
+	"bbs/internal/redisx"
 	"bbs/internal/task"
 )
 
@@ -21,10 +23,17 @@ func main() {
 		logger.Error("加载配置失败", "error", err)
 		os.Exit(1)
 	}
+	db, err := database.Open(cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("连接数据库失败", "error", err)
+		os.Exit(1)
+	}
+	rdb := redisx.NewClient(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
 
 	server := task.NewServer(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
 	mux := task.NewMux()
 	mux.HandleFunc(task.TypeSendMail, task.HandleSendMail(mailer.New(cfg, logger)))
+	mux.HandleFunc(task.TypeCreateNotification, task.HandleCreateNotification(db, rdb))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

@@ -11,15 +11,13 @@ import (
 
 	"gorm.io/gorm"
 
-	"bbs/internal/auth"
 	"bbs/internal/database"
 	"bbs/internal/model"
 )
 
 func createUser(t *testing.T, db *gorm.DB, username string) int64 {
 	t.Helper()
-	hash, _ := auth.HashPassword("Password123")
-	u := &model.User{Username: username, Email: username + "@example.com", PasswordHash: hash, Role: "user", Status: "normal"}
+	u := &model.User{Username: username, Email: username + "@example.com", PasswordHash: "test-hash", Role: "user", Status: "normal"}
 	if err := db.Create(u).Error; err != nil {
 		t.Fatalf("创建用户失败: %v", err)
 	}

@@ -19,8 +19,11 @@ import (
 	"bbs/internal/auth"
 	"bbs/internal/config"
 	"bbs/internal/database"
+	"bbs/internal/follow"
 	"bbs/internal/forum"
+	"bbs/internal/message"
 	"bbs/internal/middleware"
+	"bbs/internal/notification"
 	"bbs/internal/redisx"
 	"bbs/internal/response"
 	"bbs/internal/user"
@@ -49,6 +52,12 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	userHandler := user.NewHandler(userSvc)
 	forumSvc := forum.NewService(forum.NewRepo(deps.DB))
 	forumHandler := forum.NewHandler(forumSvc)
+	notifySvc := notification.NewService(notification.NewRepo(deps.DB), deps.RDB)
+	notifyHandler := notification.NewHandler(notifySvc)
+	messageSvc := message.NewService(message.NewRepo(deps.DB))
+	messageHandler := message.NewHandler(messageSvc)
+	followSvc := follow.NewService(follow.NewRepo(deps.DB))
+	followHandler := follow.NewHandler(followSvc)
 
 	v1 := app.Group("/api/v1")
 	v1.Get("/auth/captcha", func(c fiber.Ctx) error {
@@ -88,6 +97,20 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	mod := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin", "mod"))
 	mod.Post("/threads/:id/sticky", forumHandler.SetThreadSticky)
 	mod.Post("/threads/:id/essence", forumHandler.SetThreadEssence)
+
+	authMe := v1.Group("/users/me", middleware.AuthRequired(cfg.JWTSecret))
+	authMe.Get("/notifications", notifyHandler.List)
+	authMe.Get("/notifications/unread-count", notifyHandler.UnreadCount)
+	authMe.Post("/notifications/read-all", notifyHandler.MarkAllRead)
+	authMe.Get("/messages", messageHandler.Conversations)
+	authMe.Get("/messages/unread-count", messageHandler.UnreadCount)
+	authMe.Post("/messages", messageHandler.Send)
+	authMe.Get("/messages/with/:id", messageHandler.Conversation)
+	authMe.Get("/messages/:id/read", messageHandler.MarkRead)
+
+	v1.Post("/users/:id/follow", middleware.AuthRequired(cfg.JWTSecret), followHandler.Toggle)
+	v1.Get("/users/:id/followers", followHandler.Followers)
+	v1.Get("/users/:id/following", followHandler.Following)
 
 	app.Get("/uploads/*", static.New(cfg.UploadDir))
 

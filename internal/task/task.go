@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 
 	"bbs/internal/mailer"
+	"bbs/internal/notification"
 )
 
 func NewServer(redisAddr, redisPassword string, redisDB int) *asynq.Server {
@@ -82,4 +85,15 @@ func EnqueueCreateNotification(client *asynq.Client, p CreateNotificationPayload
 	}
 	_, err = client.Enqueue(asynq.NewTask(TypeCreateNotification, payload))
 	return err
+}
+
+func HandleCreateNotification(db *gorm.DB, rdb *redis.Client) asynq.HandlerFunc {
+	return func(ctx context.Context, t *asynq.Task) error {
+		var p CreateNotificationPayload
+		if err := json.Unmarshal(t.Payload(), &p); err != nil {
+			return err
+		}
+		svc := notification.NewService(notification.NewRepo(db), rdb)
+		return svc.Create(ctx, p.RecipientID, p.ActorID, p.Type, p.RefType, p.RefID)
+	}
 }

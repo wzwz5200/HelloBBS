@@ -6,7 +6,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"bbs/internal/middleware"
 	"bbs/internal/response"
 )
 
@@ -14,11 +13,18 @@ type Handler struct{ svc *Service }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
+func currentUserID(c fiber.Ctx) int64 {
+	if v, ok := c.Locals("user_id").(int64); ok {
+		return v
+	}
+	return 0
+}
+
 func (h *Handler) List(c fiber.Ctx) error {
 	page, pageSize := parsePagination(c)
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	items, total, err := h.svc.List(ctx, middleware.UserID(c), page, pageSize)
+	items, total, err := h.svc.List(ctx, currentUserID(c), page, pageSize)
 	if err != nil {
 		return response.WriteError(c, err)
 	}
@@ -30,7 +36,7 @@ func (h *Handler) List(c fiber.Ctx) error {
 func (h *Handler) UnreadCount(c fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	n, err := h.svc.UnreadCount(ctx, middleware.UserID(c))
+	n, err := h.svc.UnreadCount(ctx, currentUserID(c))
 	if err != nil {
 		return response.WriteError(c, err)
 	}
@@ -40,7 +46,7 @@ func (h *Handler) UnreadCount(c fiber.Ctx) error {
 func (h *Handler) MarkAllRead(c fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	if err := h.svc.MarkAllRead(ctx, middleware.UserID(c)); err != nil {
+	if err := h.svc.MarkAllRead(ctx, currentUserID(c)); err != nil {
 		return response.WriteError(c, err)
 	}
 	return response.OK(c, map[string]string{"message": "已全部标记为已读"})

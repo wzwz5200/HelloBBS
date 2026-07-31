@@ -39,6 +39,10 @@ func testService(t *testing.T) *Service {
 func TestRegisterAndVerifyEmail(t *testing.T) {
 	svc := testService(t)
 	ctx := context.Background()
+	// 清理历史残留的验证 token,避免干扰
+	if ks, err := svc.rdb.Keys(ctx, verifyEmailKey+"*").Result(); err == nil && len(ks) > 0 {
+		_ = svc.rdb.Del(ctx, ks...).Err()
+	}
 	uname := fmt.Sprintf("alice_%d", time.Now().UnixNano()%100000000)
 	user, err := svc.Register(ctx, RegisterParams{
 		Username: uname,
@@ -59,10 +63,19 @@ func TestRegisterAndVerifyEmail(t *testing.T) {
 	}
 
 	keys, err := svc.rdb.Keys(ctx, verifyEmailKey+"*").Result()
-	if err != nil || len(keys) == 0 {
-		t.Fatalf("未找到邮箱验证 token 键: keys=%v err=%v", keys, err)
+	if err != nil {
+		t.Fatalf("查询验证 token 键失败: %v", err)
 	}
-	token := keys[0][len(verifyEmailKey):]
+	var token string
+	for _, k := range keys {
+		if v, err := svc.rdb.Get(ctx, k).Int64(); err == nil && v == user.ID {
+			token = k[len(verifyEmailKey):]
+			break
+		}
+	}
+	if token == "" {
+		t.Fatalf("未找到当前用户的验证 token: keys=%v", keys)
+	}
 	if err := svc.VerifyEmail(ctx, token); err != nil {
 		t.Fatalf("VerifyEmail() error = %v", err)
 	}
