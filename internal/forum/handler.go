@@ -220,6 +220,84 @@ func (h *Handler) MyFavorites(c fiber.Ctx) error {
 	return response.OK(c, PageResult[ThreadDTO]{Items: items, Total: total, Page: page, PageSize: pageSize})
 }
 
+type boardBody struct {
+	Name        string `json:"name" validate:"required"`
+	Slug        string `json:"slug" validate:"required"`
+	Description string `json:"description"`
+	Icon        string `json:"icon"`
+	SortOrder   int    `json:"sort_order"`
+	IsVisible   *bool  `json:"is_visible"`
+}
+
+func (h *Handler) CreateBoard(c fiber.Ctx) error {
+	var body boardBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	visible := body.IsVisible == nil || *body.IsVisible
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	board, err := h.svc.CreateBoard(ctx, CreateBoardParams{
+		Name: body.Name, Slug: body.Slug, Description: body.Description,
+		Icon: body.Icon, SortOrder: body.SortOrder, IsVisible: visible,
+	})
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.Created(c, board)
+}
+
+func (h *Handler) DeleteBoard(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "版块 ID 无效", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.DeleteBoard(ctx, id); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "已删除"})
+}
+
+type flagBody struct {
+	Value bool `json:"value"`
+}
+
+func (h *Handler) SetThreadSticky(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	var body flagBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.SetThreadSticky(ctx, id, body.Value); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]bool{"is_sticky": body.Value})
+}
+
+func (h *Handler) SetThreadEssence(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	var body flagBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.SetThreadEssence(ctx, id, body.Value); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]bool{"is_essence": body.Value})
+}
+
 func parsePagination(c fiber.Ctx) (int, int) {
 	page := fiber.Query[int](c, "page", 1)
 	if page < 1 {
