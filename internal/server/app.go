@@ -16,6 +16,7 @@ import (
 	"github.com/valyala/fasthttp/fasthttpadaptor"
 	"gorm.io/gorm"
 
+	"bbs/internal/admin"
 	"bbs/internal/auth"
 	"bbs/internal/config"
 	"bbs/internal/database"
@@ -61,6 +62,8 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	followHandler := follow.NewHandler(followSvc)
 	searchSvc := search.NewService(search.NewRepo(deps.DB), deps.RDB)
 	searchHandler := search.NewHandler(searchSvc)
+	adminSvc := admin.NewService(admin.NewRepo(deps.DB))
+	adminHandler := admin.NewHandler(adminSvc)
 
 	v1 := app.Group("/api/v1")
 	v1.Get("/auth/captcha", func(c fiber.Ctx) error {
@@ -115,6 +118,28 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v1.Get("/users/:id/followers", followHandler.Followers)
 	v1.Get("/users/:id/following", followHandler.Following)
 	v1.Get("/search", searchHandler.Search)
+	v1.Post("/reports", middleware.AuthRequired(cfg.JWTSecret), adminHandler.CreateReport)
+
+	modAdmin := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin", "mod"))
+	modAdmin.Get("/reports", adminHandler.ListReports)
+	modAdmin.Post("/reports/:id/process", adminHandler.ProcessReport)
+	modAdmin.Post("/threads/:id/delete", adminHandler.DeleteThread)
+	modAdmin.Post("/posts/:id/delete", adminHandler.DeletePost)
+	modAdmin.Post("/threads/:id/move", adminHandler.MoveThread)
+	modAdmin.Get("/logs", func(c fiber.Ctx) error {
+		items, total, err := adminSvc.ListLogs(context.Background(), fiber.Query[int](c, "page", 1), fiber.Query[int](c, "page_size", 20))
+		if err != nil {
+			return response.WriteError(c, err)
+		}
+		return response.OK(c, map[string]any{"items": items, "total": total})
+	})
+
+	adminOnly := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin"))
+	adminOnly.Post("/users/:id/ban", adminHandler.BanUser)
+	adminOnly.Post("/users/:id/unban", adminHandler.UnbanUser)
+	adminOnly.Get("/sensitive-words", adminHandler.ListSensitiveWords)
+	adminOnly.Post("/sensitive-words", adminHandler.AddSensitiveWord)
+	adminOnly.Delete("/sensitive-words/:id", adminHandler.DeleteSensitiveWord)
 
 	app.Get("/uploads/*", static.New(cfg.UploadDir))
 
