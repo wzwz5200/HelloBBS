@@ -279,6 +279,71 @@ func (s *Service) DeletePost(ctx context.Context, postID, userID int64) error {
 	return s.repo.SoftDeletePost(postID)
 }
 
+func (s *Service) ToggleLike(ctx context.Context, userID int64, targetType string, targetID int64) (bool, int, error) {
+	if targetType != "thread" && targetType != "post" {
+		return false, 0, response.NewError("target_type_invalid", "点赞目标类型无效", 400)
+	}
+	if targetType == "thread" {
+		if _, err := s.repo.FindThreadByID(targetID); err == ErrNotFound {
+			return false, 0, response.NewError("thread_not_found", "帖子不存在", 404)
+		} else if err != nil {
+			return false, 0, err
+		}
+	} else {
+		if _, err := s.repo.FindPostByID(targetID); err == ErrNotFound {
+			return false, 0, response.NewError("post_not_found", "回复不存在", 404)
+		} else if err != nil {
+			return false, 0, err
+		}
+	}
+	exists, err := s.repo.LikeExists(userID, targetType, targetID)
+	if err != nil {
+		return false, 0, err
+	}
+	if exists {
+		if err := s.repo.DeleteLike(userID, targetType, targetID); err != nil {
+			return false, 0, err
+		}
+		if err := s.adjustLikeCount(targetType, targetID, -1); err != nil {
+			return false, 0, err
+		}
+	} else {
+		if err := s.repo.CreateLike(&model.Like{UserID: userID, TargetType: targetType, TargetID: targetID}); err != nil {
+			return false, 0, err
+		}
+		if err := s.adjustLikeCount(targetType, targetID, 1); err != nil {
+			return false, 0, err
+		}
+	}
+	count, err := s.likeCount(targetType, targetID)
+	if err != nil {
+		return false, 0, err
+	}
+	return !exists, count, nil
+}
+
+func (s *Service) adjustLikeCount(targetType string, targetID int64, delta int) error {
+	if targetType == "thread" {
+		return s.repo.AdjustThreadLikeCount(targetID, delta)
+	}
+	return s.repo.AdjustPostLikeCount(targetID, delta)
+}
+
+func (s *Service) likeCount(targetType string, targetID int64) (int, error) {
+	if targetType == "thread" {
+		t, err := s.repo.FindThreadByID(targetID)
+		if err != nil {
+			return 0, err
+		}
+		return t.LikeCount, nil
+	}
+	p, err := s.repo.FindPostByID(targetID)
+	if err != nil {
+		return 0, err
+	}
+	return p.LikeCount, nil
+}
+
 func (s *Service) CreateBoard(ctx context.Context, p CreateBoardParams) (*BoardDTO, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	p.Slug = strings.TrimSpace(p.Slug)

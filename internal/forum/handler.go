@@ -167,6 +167,34 @@ func (h *Handler) DeletePost(c fiber.Ctx) error {
 	return response.OK(c, map[string]string{"message": "已删除"})
 }
 
+func (h *Handler) ToggleThreadLike(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	liked, count, err := h.svc.ToggleLike(ctx, middleware.UserID(c), "thread", id)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"liked": liked, "like_count": count})
+}
+
+func (h *Handler) TogglePostLike(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "回复 ID 无效", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	liked, count, err := h.svc.ToggleLike(ctx, middleware.UserID(c), "post", id)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"liked": liked, "like_count": count})
+}
+
 func parsePagination(c fiber.Ctx) (int, int) {
 	page := fiber.Query[int](c, "page", 1)
 	if page < 1 {
