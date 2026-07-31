@@ -35,4 +35,11 @@ func TestMigrateUp(t *testing.T) {
 	if seedCount < 4 {
 		t.Errorf("版块数量 = %d, want >= 4(初始 seed)", seedCount)
 	}
+	var idxCount int64
+	if err := db.Raw(`SELECT count(*) FROM pg_indexes WHERE indexname IN ('idx_threads_title_trgm', 'idx_threads_content_trgm')`).Scan(&idxCount).Error; err != nil {
+		t.Fatalf("查询索引失败: %v", err)
+	}
+	if idxCount != 2 {
+		t.Errorf("搜索索引数量 = %d, want 2", idxCount)
+	}
 }
