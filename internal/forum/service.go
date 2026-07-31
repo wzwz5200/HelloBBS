@@ -192,6 +192,93 @@ func (s *Service) DeleteThread(ctx context.Context, id, userID int64) error {
 	return s.repo.SoftDeleteThread(id)
 }
 
+func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID int64, content string) (*PostDTO, error) {
+	thread, err := s.repo.FindThreadByID(threadID)
+	if err == ErrNotFound {
+		return nil, response.NewError("thread_not_found", "帖子不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if thread.Status != "normal" {
+		return nil, response.NewError("thread_hidden", "帖子不可回复", 404)
+	}
+	content = strings.TrimSpace(content)
+	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
+		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
+	}
+	var parent *int64
+	if parentID > 0 {
+		parentPost, err := s.repo.FindPostByID(parentID)
+		if err == ErrNotFound || parentPost.ThreadID != threadID {
+			return nil, response.NewError("parent_invalid", "楼中楼父回复无效", 400)
+		}
+		if err != nil {
+			return nil, err
+		}
+		parent = &parentID
+	}
+	p := &model.Post{
+		ThreadID: threadID, AuthorID: authorID, ParentID: parent,
+		Content: content, Status: "normal",
+	}
+	if err := s.repo.CreatePost(p); err != nil {
+		return nil, err
+	}
+	if err := s.repo.UpdateThreadReplyMeta(threadID, thread.ReplyCount+1, authorID); err != nil {
+		return nil, err
+	}
+	created, err := s.repo.FindPostByID(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	dto := toPostDTO(created)
+	return &dto, nil
+}
+
+func toPostDTO(p *model.Post) PostDTO {
+	return PostDTO{
+		ID: p.ID, ThreadID: p.ThreadID, Author: toAuthorDTO(p.Author),
+		ParentID: p.ParentID, Content: p.Content, LikeCount: p.LikeCount, CreatedAt: p.CreatedAt,
+	}
+}
+
+func (s *Service) ListPosts(ctx context.Context, threadID int64, page, pageSize int) ([]PostDTO, int64, error) {
+	thread, err := s.repo.FindThreadByID(threadID)
+	if err == ErrNotFound {
+		return nil, 0, response.NewError("thread_not_found", "帖子不存在", 404)
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	if thread.Status != "normal" {
+		return nil, 0, response.NewError("thread_hidden", "帖子不存在", 404)
+	}
+	posts, total, err := s.repo.ListPostsByThread(threadID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]PostDTO, 0, len(posts))
+	for i := range posts {
+		out = append(out, toPostDTO(&posts[i]))
+	}
+	return out, total, nil
+}
+
+func (s *Service) DeletePost(ctx context.Context, postID, userID int64) error {
+	post, err := s.repo.FindPostByID(postID)
+	if err == ErrNotFound {
+		return response.NewError("post_not_found", "回复不存在", 404)
+	}
+	if err != nil {
+		return err
+	}
+	if post.AuthorID != userID {
+		return response.NewError("forbidden", "只能删除自己的回复", 403)
+	}
+	return s.repo.SoftDeletePost(postID)
+}
+
 func (s *Service) CreateBoard(ctx context.Context, p CreateBoardParams) (*BoardDTO, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	p.Slug = strings.TrimSpace(p.Slug)

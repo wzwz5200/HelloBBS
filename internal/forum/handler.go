@@ -116,6 +116,57 @@ func (h *Handler) DeleteThread(c fiber.Ctx) error {
 	return response.OK(c, map[string]string{"message": "已删除"})
 }
 
+type createPostBody struct {
+	Content  string `json:"content" validate:"required"`
+	ParentID int64  `json:"parent_id"`
+}
+
+func (h *Handler) CreatePost(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	var body createPostBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	post, err := h.svc.CreatePost(ctx, id, middleware.UserID(c), body.ParentID, body.Content)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.Created(c, post)
+}
+
+func (h *Handler) ListPosts(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	page, pageSize := parsePagination(c)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.ListPosts(ctx, id, page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, PageResult[PostDTO]{Items: items, Total: total, Page: page, PageSize: pageSize})
+}
+
+func (h *Handler) DeletePost(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "回复 ID 无效", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.DeletePost(ctx, id, middleware.UserID(c)); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "已删除"})
+}
+
 func parsePagination(c fiber.Ctx) (int, int) {
 	page := fiber.Query[int](c, "page", 1)
 	if page < 1 {
