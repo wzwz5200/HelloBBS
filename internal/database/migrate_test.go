@@ -1,0 +1,31 @@
+//go:build integration
+
+package database
+
+import (
+	"os"
+	"testing"
+)
+
+func TestMigrateUp(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("未设置 TEST_DATABASE_URL")
+	}
+	if err := Migrate(dsn, true); err != nil {
+		t.Fatalf("Migrate(up) error = %v", err)
+	}
+	db, err := Open(dsn)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	var n int64
+	if err := db.Raw(
+		"SELECT count(*) FROM information_schema.tables WHERE table_name IN ('users', 'refresh_tokens')",
+	).Scan(&n).Error; err != nil {
+		t.Fatalf("查询表失败: %v", err)
+	}
+	if n != 2 {
+		t.Errorf("users/refresh_tokens 表数量 = %d, want 2", n)
+	}
+}
