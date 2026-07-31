@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -107,4 +108,82 @@ func (s *Service) VerifyEmail(ctx context.Context, token string) error {
 		return err
 	}
 	return s.rdb.Del(ctx, verifyEmailKey+token).Err()
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Service) issueTokens(ctx context.Context, user *model.User, userAgent, ip string) (string, string, error) {
+	access, err := GenerateAccessToken(user.ID, user.Role, s.cfg.JWTSecret, s.cfg.AccessTokenTTL)
+	if err != nil {
+		return "", "", err
+	}
+	raw, err := randomToken()
+	if err != nil {
+		return "", "", err
+	}
+	rt := &model.RefreshToken{
+		UserID:    user.ID,
+		TokenHash: hashToken(raw),
+		ExpiresAt: time.Now().Add(s.cfg.RefreshTokenTTL),
+		UserAgent: userAgent,
+		IP:        ip,
+	}
+	if err := s.repo.CreateRefreshToken(rt); err != nil {
+		return "", "", err
+	}
+	return access, raw, nil
+}
+
+func (s *Service) Login(ctx context.Context, p LoginParams) (string, string, error) {
+	user, err := s.repo.FindUserByUsername(p.UsernameOrEmail)
+	if errors.Is(err, ErrNotFound) {
+		user, err = s.repo.FindUserByEmail(p.UsernameOrEmail)
+	}
+	if errors.Is(err, ErrNotFound) {
+		return "", "", response.NewError("auth_invalid", "用户名或密码错误", 401)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if user.Status == "banned" {
+		return "", "", response.NewError("account_banned", "账号已被封禁", 403)
+	}
+	ok, err := VerifyPassword(user.PasswordHash, p.Password)
+	if err != nil || !ok {
+		return "", "", response.NewError("auth_invalid", "用户名或密码错误", 401)
+	}
+	return s.issueTokens(ctx, user, p.UserAgent, p.IP)
+}
+
+func (s *Service) Refresh(ctx context.Context, raw string) (string, string, error) {
+	rt, err := s.repo.FindRefreshTokenByHash(hashToken(raw))
+	if err != nil {
+		return "", "", response.NewError("refresh_invalid", "刷新令牌无效", 401)
+	}
+	if rt.RevokedAt != nil || time.Now().After(rt.ExpiresAt) {
+		return "", "", response.NewError("refresh_invalid", "刷新令牌已失效", 401)
+	}
+	now := time.Now()
+	if err := s.repo.RevokeRefreshToken(rt.ID, now); err != nil {
+		return "", "", err
+	}
+	user, err := s.repo.FindUserByID(rt.UserID)
+	if err != nil {
+		return "", "", err
+	}
+	if user.Status == "banned" {
+		return "", "", response.NewError("account_banned", "账号已被封禁", 403)
+	}
+	return s.issueTokens(ctx, user, rt.UserAgent, rt.IP)
+}
+
+func (s *Service) Logout(ctx context.Context, raw string) error {
+	rt, err := s.repo.FindRefreshTokenByHash(hashToken(raw))
+	if err != nil {
+		return response.NewError("refresh_invalid", "刷新令牌无效", 401)
+	}
+	return s.repo.RevokeRefreshToken(rt.ID, time.Now())
 }

@@ -14,6 +14,13 @@ type RegisterParams struct {
 	CaptchaCode string
 }
 
+type LoginParams struct {
+	UsernameOrEmail string
+	Password        string
+	UserAgent       string
+	IP              string
+}
+
 type UserDTO struct {
 	ID              int64      `json:"id"`
 	Username        string     `json:"username"`
