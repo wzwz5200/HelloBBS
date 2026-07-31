@@ -155,6 +155,17 @@ func (r *Repo) FindPostByID(id int64) (*model.Post, error) {
 	return &p, nil
 }
 
+func (r *Repo) FindUserByUsername(username string) (*model.User, error) {
+	var u model.User
+	if err := r.db.Where("username = ?", username).First(&u).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &u, nil
+}
+
 func (r *Repo) ListPostsByThread(threadID int64, page, pageSize int) ([]model.Post, int64, error) {
 	q := r.db.Model(&model.Post{}).Preload("Author").
 		Where("thread_id = ? AND status = ?", threadID, "normal")

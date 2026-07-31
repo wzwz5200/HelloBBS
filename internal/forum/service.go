@@ -2,17 +2,42 @@ package forum
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/hibiken/asynq"
+
 	"bbs/internal/model"
 	"bbs/internal/response"
+	"bbs/internal/task"
 	"bbs/internal/validation"
 )
 
-type Service struct{ repo *Repo }
+type Service struct {
+	repo *Repo
+	task *asynq.Client
+}
 
-func NewService(repo *Repo) *Service { return &Service{repo: repo} }
+func NewService(repo *Repo, taskClient ...*asynq.Client) *Service {
+	s := &Service{repo: repo}
+	if len(taskClient) > 0 {
+		s.task = taskClient[0]
+	}
+	return s
+}
+
+var mentionRegexp = regexp.MustCompile(`@([a-zA-Z0-9_]{3,20})`)
+
+func (s *Service) enqueueNotification(recipientID, actorID int64, typ, refType string, refID int64) {
+	if s.task == nil || recipientID == actorID {
+		return
+	}
+	_ = task.EnqueueCreateNotification(s.task, task.CreateNotificationPayload{
+		RecipientID: recipientID, ActorID: actorID,
+		Type: typ, RefType: refType, RefID: refID,
+	})
+}
 
 func toAuthorDTO(u *model.User) AuthorDTO {
 	if u == nil {
@@ -228,12 +253,34 @@ func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID i
 	if err := s.repo.UpdateThreadReplyMeta(threadID, thread.ReplyCount+1, authorID); err != nil {
 		return nil, err
 	}
+	s.enqueueNotification(thread.AuthorID, authorID, "reply", "thread", threadID)
+	for _, name := range s.mentionUsers(content, authorID) {
+		if user, err := s.repo.FindUserByUsername(name); err == nil && user.ID != thread.AuthorID {
+			s.enqueueNotification(user.ID, authorID, "mention", "post", p.ID)
+		}
+	}
 	created, err := s.repo.FindPostByID(p.ID)
 	if err != nil {
 		return nil, err
 	}
 	dto := toPostDTO(created)
 	return &dto, nil
+}
+
+func (s *Service) mentionUsers(content string, actorID int64) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range mentionRegexp.FindAllStringSubmatch(content, -1) {
+		name := m[1]
+		if name != "" && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+		if len(out) >= 10 {
+			break
+		}
+	}
+	return out
 }
 
 func toPostDTO(p *model.Post) PostDTO {
@@ -313,6 +360,15 @@ func (s *Service) ToggleLike(ctx context.Context, userID int64, targetType strin
 		}
 		if err := s.adjustLikeCount(targetType, targetID, 1); err != nil {
 			return false, 0, err
+		}
+		if targetType == "thread" {
+			if t, err := s.repo.FindThreadByID(targetID); err == nil {
+				s.enqueueNotification(t.AuthorID, userID, "like", "thread", targetID)
+			}
+		} else {
+			if p, err := s.repo.FindPostByID(targetID); err == nil {
+				s.enqueueNotification(p.AuthorID, userID, "like", "post", targetID)
+			}
 		}
 	}
 	count, err := s.likeCount(targetType, targetID)
