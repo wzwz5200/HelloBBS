@@ -1,0 +1,15 @@
+[Unit]
+Description=BBS API Server
+After=network.target postgresql.service redis-server.service
+
+[Service]
+User=www-data
+WorkingDirectory=/opt/bbs
+ExecStart=/opt/bbs/bin/server
+EnvironmentFile=/etc/bbs/bbs.env
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
