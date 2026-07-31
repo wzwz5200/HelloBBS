@@ -26,3 +26,6 @@ migrate-down:
 
 dev:
 	go run ./cmd/server
+
+admin-user:
+	go run ./cmd/initadmin
