@@ -87,6 +87,8 @@ func (h *Handler) Login(c fiber.Ctx) error {
 	access, refresh, err := h.svc.Login(ctx, LoginParams{
 		UsernameOrEmail: body.UsernameOrEmail,
 		Password:        body.Password,
+		CaptchaID:       body.CaptchaID,
+		CaptchaCode:     body.CaptchaCode,
 		UserAgent:       c.Get("User-Agent"),
 		IP:              c.IP(),
 	})

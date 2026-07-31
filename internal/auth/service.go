@@ -50,6 +50,11 @@ func randomToken() (string, error) {
 }
 
 func (s *Service) Register(ctx context.Context, p RegisterParams) (*model.User, error) {
+	if s.cfg.CaptchaEnabled {
+		if !VerifyCaptcha(s.rdb, p.CaptchaID, p.CaptchaCode) {
+			return nil, response.NewError("captcha_invalid", "验证码错误", 400)
+		}
+	}
 	if !validation.IsUsernameValid(p.Username) {
 		return nil, response.NewError("username_invalid", "用户名需为 3-20 位字母、数字或下划线,且不能以下划线开头或结尾", 400)
 	}
@@ -138,6 +143,11 @@ func (s *Service) issueTokens(ctx context.Context, user *model.User, userAgent, 
 }
 
 func (s *Service) Login(ctx context.Context, p LoginParams) (string, string, error) {
+	if s.cfg.CaptchaEnabled {
+		if !VerifyCaptcha(s.rdb, p.CaptchaID, p.CaptchaCode) {
+			return "", "", response.NewError("captcha_invalid", "验证码错误", 400)
+		}
+	}
 	user, err := s.repo.FindUserByUsername(p.UsernameOrEmail)
 	if errors.Is(err, ErrNotFound) {
 		user, err = s.repo.FindUserByEmail(p.UsernameOrEmail)

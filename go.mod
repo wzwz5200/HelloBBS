@@ -14,6 +14,7 @@ require (
 	github.com/redis/go-redis/v9 v9.21.0
 	github.com/valyala/fasthttp v1.72.0
 	golang.org/x/crypto v0.54.0
+	golang.org/x/image v0.44.0
 	gorm.io/driver/postgres v1.6.1
 	gorm.io/gorm v1.31.2
 )

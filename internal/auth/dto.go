@@ -17,6 +17,8 @@ type RegisterParams struct {
 type LoginParams struct {
 	UsernameOrEmail string
 	Password        string
+	CaptchaID       string
+	CaptchaCode     string
 	UserAgent       string
 	IP              string
 }
