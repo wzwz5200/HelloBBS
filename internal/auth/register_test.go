@@ -4,8 +4,10 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"bbs/internal/config"
 	"bbs/internal/database"
@@ -25,10 +27,10 @@ func testService(t *testing.T) *Service {
 	}
 	rdb := redisx.NewClient(raddr, "", 0)
 	cfg := &config.Config{
-		JWTSecret:                "test-secret",
-		AppBaseURL:               "http://localhost:8080",
-		AccessTokenTTL:           tokenTTL15m,
-		RefreshTokenTTL:          tokenTTL30d,
+		JWTSecret:                 "test-secret",
+		AppBaseURL:                "http://localhost:8080",
+		AccessTokenTTL:            tokenTTL15m,
+		RefreshTokenTTL:           tokenTTL30d,
 		EmailVerificationRequired: true,
 	}
 	return NewService(db, rdb, cfg, nil)
@@ -37,9 +39,10 @@ func testService(t *testing.T) *Service {
 func TestRegisterAndVerifyEmail(t *testing.T) {
 	svc := testService(t)
 	ctx := context.Background()
+	uname := fmt.Sprintf("alice_%d", time.Now().UnixNano()%100000000)
 	user, err := svc.Register(ctx, RegisterParams{
-		Username: "alice",
-		Email:    "alice@example.com",
+		Username: uname,
+		Email:    uname + "@example.com",
 		Password: "Password123",
 	})
 	if err != nil {
@@ -48,10 +51,10 @@ func TestRegisterAndVerifyEmail(t *testing.T) {
 	if user.ID == 0 || user.Role != "user" || user.Status != "normal" {
 		t.Errorf("注册结果异常: %+v", user)
 	}
-	if _, err := svc.Register(ctx, RegisterParams{Username: "alice", Email: "x@example.com", Password: "Password123"}); err == nil {
+	if _, err := svc.Register(ctx, RegisterParams{Username: uname, Email: "x@example.com", Password: "Password123"}); err == nil {
 		t.Error("重复用户名应报错")
 	}
-	if _, err := svc.Register(ctx, RegisterParams{Username: "bob", Email: "alice@example.com", Password: "Password123"}); err == nil {
+	if _, err := svc.Register(ctx, RegisterParams{Username: "other", Email: uname + "@example.com", Password: "Password123"}); err == nil {
 		t.Error("重复邮箱应报错")
 	}
 
@@ -63,7 +66,7 @@ func TestRegisterAndVerifyEmail(t *testing.T) {
 	if err := svc.VerifyEmail(ctx, token); err != nil {
 		t.Fatalf("VerifyEmail() error = %v", err)
 	}
-	u2, err := svc.repo.FindUserByUsername("alice")
+	u2, err := svc.repo.FindUserByUsername(uname)
 	if err != nil {
 		t.Fatalf("FindUserByUsername() error = %v", err)
 	}

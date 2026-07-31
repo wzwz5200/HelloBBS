@@ -5,6 +5,7 @@ package user
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -52,7 +53,7 @@ func TestAvatarUploadAndProfile(t *testing.T) {
 	}
 	svc := NewService(db, cfg)
 
-	uid, err := svc.CreateTestUser("dave")
+	uid, err := svc.CreateTestUser(fmt.Sprintf("dave_%d", time.Now().UnixNano()%100000000))
 	if err != nil {
 		t.Fatal(err)
 	}

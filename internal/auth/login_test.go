@@ -4,7 +4,9 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 )
 
 func registerUser(t *testing.T, svc *Service, username, email string) int64 {
@@ -20,10 +22,11 @@ func registerUser(t *testing.T, svc *Service, username, email string) int64 {
 
 func TestLoginRefreshLogout(t *testing.T) {
 	svc := testService(t)
-	registerUser(t, svc, "bob", "bob@example.com")
+	uname := fmt.Sprintf("bob_%d", time.Now().UnixNano()%100000000)
+	registerUser(t, svc, uname, uname+"@example.com")
 	ctx := context.Background()
 
-	access, refresh, err := svc.Login(ctx, LoginParams{UsernameOrEmail: "bob", Password: "Password123"})
+	access, refresh, err := svc.Login(ctx, LoginParams{UsernameOrEmail: uname, Password: "Password123"})
 	if err != nil {
 		t.Fatalf("Login() error = %v", err)
 	}
@@ -31,7 +34,7 @@ func TestLoginRefreshLogout(t *testing.T) {
 		t.Fatal("access/refresh 不应为空")
 	}
 
-	if _, _, err := svc.Login(ctx, LoginParams{UsernameOrEmail: "bob", Password: "wrong"}); err == nil {
+	if _, _, err := svc.Login(ctx, LoginParams{UsernameOrEmail: uname, Password: "wrong"}); err == nil {
 		t.Error("错误密码应登录失败")
 	}
 

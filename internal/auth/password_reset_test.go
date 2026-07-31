@@ -4,15 +4,18 @@ package auth
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 )
 
 func TestForgotAndResetPassword(t *testing.T) {
 	svc := testService(t)
-	registerUser(t, svc, "carol", "carol@example.com")
+	uname := fmt.Sprintf("carol_%d", time.Now().UnixNano()%100000000)
+	registerUser(t, svc, uname, uname+"@example.com")
 	ctx := context.Background()
 
-	if err := svc.ForgotPassword(ctx, "carol@example.com"); err != nil {
+	if err := svc.ForgotPassword(ctx, uname+"@example.com"); err != nil {
 		t.Fatalf("ForgotPassword() error = %v", err)
 	}
 	// 不存在的邮箱不报错(防止枚举)
@@ -32,7 +35,7 @@ func TestForgotAndResetPassword(t *testing.T) {
 	if err := svc.ResetPassword(ctx, token, "NewPassword456"); err == nil {
 		t.Error("已使用的 token 不应再可用")
 	}
-	if _, _, err := svc.Login(ctx, LoginParams{UsernameOrEmail: "carol", Password: "NewPassword456"}); err != nil {
+	if _, _, err := svc.Login(ctx, LoginParams{UsernameOrEmail: uname, Password: "NewPassword456"}); err != nil {
 		t.Fatalf("新密码登录失败: %v", err)
 	}
 }
