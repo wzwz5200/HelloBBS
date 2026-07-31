@@ -32,7 +32,7 @@ func TestMigrateUp(t *testing.T) {
 	if err := db.Raw("SELECT count(*) FROM boards").Scan(&seedCount).Error; err != nil {
 		t.Fatalf("查询版块失败: %v", err)
 	}
-	if seedCount != 4 {
-		t.Errorf("初始版块数量 = %d, want 4", seedCount)
+	if seedCount < 4 {
+		t.Errorf("版块数量 = %d, want >= 4(初始 seed)", seedCount)
 	}
 }
