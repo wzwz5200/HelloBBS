@@ -26,6 +26,7 @@ import (
 	"bbs/internal/notification"
 	"bbs/internal/redisx"
 	"bbs/internal/response"
+	"bbs/internal/search"
 	"bbs/internal/user"
 )
 
@@ -58,6 +59,8 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	messageHandler := message.NewHandler(messageSvc)
 	followSvc := follow.NewService(follow.NewRepo(deps.DB))
 	followHandler := follow.NewHandler(followSvc)
+	searchSvc := search.NewService(search.NewRepo(deps.DB), deps.RDB)
+	searchHandler := search.NewHandler(searchSvc)
 
 	v1 := app.Group("/api/v1")
 	v1.Get("/auth/captcha", func(c fiber.Ctx) error {
@@ -111,6 +114,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v1.Post("/users/:id/follow", middleware.AuthRequired(cfg.JWTSecret), followHandler.Toggle)
 	v1.Get("/users/:id/followers", followHandler.Followers)
 	v1.Get("/users/:id/following", followHandler.Following)
+	v1.Get("/search", searchHandler.Search)
 
 	app.Get("/uploads/*", static.New(cfg.UploadDir))
 
