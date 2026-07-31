@@ -12,11 +12,13 @@ import (
 	"bbs/internal/response"
 	"bbs/internal/task"
 	"bbs/internal/validation"
+	"bbs/pkg/filter"
 )
 
 type Service struct {
-	repo *Repo
-	task *asynq.Client
+	repo   *Repo
+	task   *asynq.Client
+	filter *filter.Machine
 }
 
 func NewService(repo *Repo, taskClient ...*asynq.Client) *Service {
@@ -25,6 +27,10 @@ func NewService(repo *Repo, taskClient ...*asynq.Client) *Service {
 		s.task = taskClient[0]
 	}
 	return s
+}
+
+func NewServiceWithFilter(repo *Repo, taskClient *asynq.Client, f *filter.Machine) *Service {
+	return &Service{repo: repo, task: taskClient, filter: f}
 }
 
 var mentionRegexp = regexp.MustCompile(`@([a-zA-Z0-9_]{3,20})`)
@@ -106,6 +112,9 @@ func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*Thre
 	}
 	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
 		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
+	}
+	if matched := s.checkSensitive(content); len(matched) > 0 {
+		return nil, response.NewError("content_blocked", "内容包含违规词:"+matched[0], 400)
 	}
 	t := &model.Thread{
 		BoardID: board.ID, AuthorID: p.AuthorID, Title: title, Content: content,
@@ -232,6 +241,9 @@ func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID i
 	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
 		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
 	}
+	if matched := s.checkSensitive(content); len(matched) > 0 {
+		return nil, response.NewError("content_blocked", "内容包含违规词:"+matched[0], 400)
+	}
 	var parent *int64
 	if parentID > 0 {
 		parentPost, err := s.repo.FindPostByID(parentID)
@@ -281,6 +293,13 @@ func (s *Service) mentionUsers(content string, actorID int64) []string {
 		}
 	}
 	return out
+}
+
+func (s *Service) checkSensitive(content string) []string {
+	if s.filter == nil {
+		return nil
+	}
+	return s.filter.Matches(content)
 }
 
 func toPostDTO(p *model.Post) PostDTO {
