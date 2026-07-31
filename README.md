@@ -1,0 +1,83 @@
+# BBS 论坛项目
+
+一个面向真实上线的中型在线论坛后端,基于 **Go + Fiber v3 + GORM + PostgreSQL**,第一期交付完整 REST API。
+
+## 技术栈
+
+- Go 1.24+ / Fiber v3 / GORM(pgx)
+- PostgreSQL(业务数据 + pg_trgm 中文全文搜索)
+- Redis(缓存、限流、asynq 任务队列)
+- asynq(异步任务:邮件、通知)
+- Prometheus 指标、slog 结构化日志、golang-migrate SQL 迁移
+
+## 目录结构
+
+```text
+cmd/server       # API 服务入口
+cmd/worker       # asynq 异步任务消费
+cmd/migrate      # 数据库迁移
+cmd/initadmin    # 初始管理员创建
+internal/        # auth/user/forum/search/notification/message/follow/admin 等领域
+pkg/filter       # Aho-Corasick 敏感词过滤机
+migrations/      # SQL 迁移与 seed
+deploy/          # systemd、nginx、部署文档(Docker 化占位)
+docs/            # 设计/计划文档
+```
+
+## 快速开始
+
+前置依赖:PostgreSQL 15+、Redis 7+(本机无 Redis 时可直接用官方源码编译,见 deploy/README.md)。
+
+```bash
+cp .env.example .env          # 按需修改环境变量
+export $(grep -v '^#' .env | xargs)
+make migrate-up               # 建表 + seed(初始版块/敏感词)
+make dev                      # 启动 API 服务
+```
+
+常用命令:
+
+| 命令 | 说明 |
+| --- | --- |
+| `make build` | 编译 server/worker/migrate 到 bin/ |
+| `make dev` | 运行 API 服务 |
+| `make migrate-up` / `make migrate-down` | 迁移升级 / 回滚一个版本 |
+| `make admin-user` | 创建初始管理员(需 ADMIN_USERNAME/ADMIN_PASSWORD/ADMIN_EMAIL) |
+| `make test` | 单元 + 集成测试(集成需本机 PostgreSQL/Redis) |
+| `make test-integration` | 仅集成测试 |
+| `make vet` | 静态检查 |
+
+## API 文档
+
+启动服务后访问:
+
+- OpenAPI 3.0:`/api/docs/openapi.yaml`
+- 健康检查:`/healthz`(存活)、`/readyz`(依赖就绪)
+- 指标:`/metrics`(Prometheus)
+
+## 部署
+
+裸机部署(systemd + nginx)步骤见 [deploy/README.md](deploy/README.md);Docker 化迁移说明见 [deploy/docker/README.md](deploy/docker/README.md)。
+
+## 测试
+
+```bash
+make vet
+make test-unit
+make test-integration   # 需要 TEST_DATABASE_URL / TEST_REDIS_ADDR(默认指向本机)
+```
+
+CI(GitHub Actions)在 push/PR 时自动执行全部检查,PostgreSQL/Redis 由 CI services 提供。
+
+## 第一期功能
+
+- 用户:注册、登录、JWT 双令牌、邮箱验证、找回密码、图形验证码、资料、头像
+- 论坛:版块、发帖、回复(楼中楼)、点赞、收藏、置顶/精华
+- 互动:站内通知(回复/点赞/@)、私信、关注
+- 搜索:PostgreSQL pg_trgm 中文全文搜索 + 热词缓存
+- 治理:举报审核、删帖/移帖、封禁、敏感词过滤、审计日志
+- 基础设施:统一响应/错误码、限流预留、指标、健康检查、优雅停机、迁移、CI
+
+## 后续演进(第二期)
+
+运营玩法(积分/签到/投票)、完整附件能力、WebSocket 实时通知、第三方登录、Docker 化部署、独立搜索引擎。
