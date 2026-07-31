@@ -195,6 +195,31 @@ func (h *Handler) TogglePostLike(c fiber.Ctx) error {
 	return response.OK(c, map[string]any{"liked": liked, "like_count": count})
 }
 
+func (h *Handler) ToggleFavorite(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	favorited, err := h.svc.ToggleFavorite(ctx, middleware.UserID(c), id)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"favorited": favorited})
+}
+
+func (h *Handler) MyFavorites(c fiber.Ctx) error {
+	page, pageSize := parsePagination(c)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.MyFavorites(ctx, middleware.UserID(c), page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, PageResult[ThreadDTO]{Items: items, Total: total, Page: page, PageSize: pageSize})
+}
+
 func parsePagination(c fiber.Ctx) (int, int) {
 	page := fiber.Query[int](c, "page", 1)
 	if page < 1 {

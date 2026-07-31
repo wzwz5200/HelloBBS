@@ -344,6 +344,46 @@ func (s *Service) likeCount(targetType string, targetID int64) (int, error) {
 	return p.LikeCount, nil
 }
 
+func (s *Service) ToggleFavorite(ctx context.Context, userID, threadID int64) (bool, error) {
+	if _, err := s.repo.FindThreadByID(threadID); err == ErrNotFound {
+		return false, response.NewError("thread_not_found", "帖子不存在", 404)
+	} else if err != nil {
+		return false, err
+	}
+	exists, err := s.repo.FavoriteExists(userID, threadID)
+	if err != nil {
+		return false, err
+	}
+	if exists {
+		if err := s.repo.DeleteFavorite(userID, threadID); err != nil {
+			return false, err
+		}
+		return false, nil
+	}
+	if err := s.repo.CreateFavorite(&model.Favorite{UserID: userID, ThreadID: threadID}); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Service) MyFavorites(ctx context.Context, userID int64, page, pageSize int) ([]ThreadDTO, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 50 {
+		pageSize = 20
+	}
+	threads, total, err := s.repo.ListFavoriteThreads(userID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]ThreadDTO, 0, len(threads))
+	for i := range threads {
+		out = append(out, toThreadDTO(&threads[i], false, true))
+	}
+	return out, total, nil
+}
+
 func (s *Service) CreateBoard(ctx context.Context, p CreateBoardParams) (*BoardDTO, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	p.Slug = strings.TrimSpace(p.Slug)
