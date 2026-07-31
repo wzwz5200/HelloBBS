@@ -6,24 +6,29 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hibiken/asynq"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
 	"github.com/gofiber/fiber/v3/middleware/requestid"
+	"github.com/gofiber/fiber/v3/middleware/static"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 	"github.com/valyala/fasthttp/fasthttpadaptor"
 	"gorm.io/gorm"
 
 	"bbs/internal/config"
+	"bbs/internal/auth"
 	"bbs/internal/database"
 	"bbs/internal/middleware"
 	"bbs/internal/redisx"
 	"bbs/internal/response"
+	"bbs/internal/user"
 )
 
 type Dependencies struct {
-	DB  *gorm.DB
-	RDB *redis.Client
+	DB    *gorm.DB
+	RDB   *redis.Client
+	Tasks *asynq.Client
 }
 
 var metricsHandler = fasthttpadaptor.NewFastHTTPHandler(promhttp.Handler())
@@ -36,6 +41,30 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	app.Use(middleware.RequestLogger(log))
 	app.Use(cors.New(cors.Config{AllowOrigins: splitOrigins(cfg.AllowedOrigins)}))
 	app.Use(middleware.Metrics())
+
+	authSvc := auth.NewService(deps.DB, deps.RDB, cfg, deps.Tasks)
+	authHandler := auth.NewHandler(authSvc)
+	userSvc := user.NewService(deps.DB, cfg)
+	userHandler := user.NewHandler(userSvc)
+
+	v1 := app.Group("/api/v1")
+	v1.Get("/auth/captcha", func(c fiber.Ctx) error {
+		return auth.CaptchaResponse(c, deps.RDB)
+	})
+	v1.Post("/auth/register", authHandler.Register)
+	v1.Post("/auth/login", authHandler.Login)
+	v1.Post("/auth/refresh", authHandler.Refresh)
+	v1.Post("/auth/logout", authHandler.Logout)
+	v1.Post("/auth/verify-email", authHandler.VerifyEmail)
+	v1.Post("/auth/forgot-password", authHandler.ForgotPassword)
+	v1.Post("/auth/reset-password", authHandler.ResetPassword)
+
+	me := v1.Group("/users/me", middleware.AuthRequired(cfg.JWTSecret))
+	me.Get("/", userHandler.Me)
+	me.Put("/", userHandler.UpdateProfile)
+	me.Post("/avatar", userHandler.UploadAvatar)
+
+	app.Get("/uploads/*", static.New(cfg.UploadDir))
 
 	app.Get("/healthz", func(c fiber.Ctx) error {
 		return response.OK(c, map[string]string{"status": "ok"})

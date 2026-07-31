@@ -12,6 +12,7 @@ import (
 	"bbs/internal/database"
 	"bbs/internal/redisx"
 	"bbs/internal/server"
+	"bbs/internal/task"
 )
 
 func main() {
@@ -31,8 +32,10 @@ func main() {
 	}
 	rdb := redisx.NewClient(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
 	defer rdb.Close()
+	taskClient := task.NewClient(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
+	defer taskClient.Close()
 
-	app := server.New(cfg, server.Dependencies{DB: db, RDB: rdb}, logger)
+	app := server.New(cfg, server.Dependencies{DB: db, RDB: rdb, Tasks: taskClient}, logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
