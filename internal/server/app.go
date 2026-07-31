@@ -19,6 +19,7 @@ import (
 	"bbs/internal/auth"
 	"bbs/internal/config"
 	"bbs/internal/database"
+	"bbs/internal/forum"
 	"bbs/internal/middleware"
 	"bbs/internal/redisx"
 	"bbs/internal/response"
@@ -46,6 +47,8 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	authHandler := auth.NewHandler(authSvc)
 	userSvc := user.NewService(deps.DB, cfg)
 	userHandler := user.NewHandler(userSvc)
+	forumSvc := forum.NewService(forum.NewRepo(deps.DB))
+	forumHandler := forum.NewHandler(forumSvc)
 
 	v1 := app.Group("/api/v1")
 	v1.Get("/auth/captcha", func(c fiber.Ctx) error {
@@ -63,6 +66,28 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	me.Get("/", userHandler.Me)
 	me.Put("/", userHandler.UpdateProfile)
 	me.Post("/avatar", userHandler.UploadAvatar)
+
+	v1.Get("/boards", forumHandler.ListBoards)
+	v1.Get("/boards/:slug", forumHandler.BoardBySlug)
+	v1.Get("/threads", middleware.OptionalAuth(cfg.JWTSecret), forumHandler.ListThreads)
+	v1.Post("/threads", middleware.AuthRequired(cfg.JWTSecret), forumHandler.CreateThread)
+	v1.Get("/threads/:id", middleware.OptionalAuth(cfg.JWTSecret), forumHandler.ThreadDetail)
+	v1.Put("/threads/:id", middleware.AuthRequired(cfg.JWTSecret), forumHandler.UpdateThread)
+	v1.Delete("/threads/:id", middleware.AuthRequired(cfg.JWTSecret), forumHandler.DeleteThread)
+	v1.Get("/threads/:id/posts", forumHandler.ListPosts)
+	v1.Post("/threads/:id/posts", middleware.AuthRequired(cfg.JWTSecret), forumHandler.CreatePost)
+	v1.Delete("/posts/:id", middleware.AuthRequired(cfg.JWTSecret), forumHandler.DeletePost)
+	v1.Post("/threads/:id/like", middleware.AuthRequired(cfg.JWTSecret), forumHandler.ToggleThreadLike)
+	v1.Post("/posts/:id/like", middleware.AuthRequired(cfg.JWTSecret), forumHandler.TogglePostLike)
+	v1.Post("/threads/:id/favorite", middleware.AuthRequired(cfg.JWTSecret), forumHandler.ToggleFavorite)
+	v1.Get("/users/me/favorites", middleware.AuthRequired(cfg.JWTSecret), forumHandler.MyFavorites)
+
+	admin := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin"))
+	admin.Post("/boards", forumHandler.CreateBoard)
+	admin.Delete("/boards/:id", forumHandler.DeleteBoard)
+	mod := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin", "mod"))
+	mod.Post("/threads/:id/sticky", forumHandler.SetThreadSticky)
+	mod.Post("/threads/:id/essence", forumHandler.SetThreadEssence)
 
 	app.Get("/uploads/*", static.New(cfg.UploadDir))
 

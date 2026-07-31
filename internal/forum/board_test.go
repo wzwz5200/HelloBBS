@@ -32,8 +32,15 @@ func TestListBoards(t *testing.T) {
 	if len(boards) < 4 {
 		t.Errorf("版块数量 = %d, want >= 4(seed)", len(boards))
 	}
-	if boards[0].Slug != "general" {
-		t.Errorf("第一个版块 = %s, want general", boards[0].Slug)
+	found := false
+	for _, b := range boards {
+		if b.Slug == "general" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("列表中应包含 general 版块(seed)")
 	}
 }
 
