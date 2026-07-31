@@ -19,22 +19,22 @@ type AuthorDTO struct {
 }
 
 type ThreadDTO struct {
-	ID            int64      `json:"id"`
-	Board         BoardDTO   `json:"board"`
-	Author        AuthorDTO  `json:"author"`
-	Title         string     `json:"title"`
-	Content       string     `json:"content"`
-	Status        string     `json:"status"`
-	IsSticky      bool       `json:"is_sticky"`
-	IsEssence     bool       `json:"is_essence"`
-	ViewCount     int64      `json:"view_count"`
-	ReplyCount    int        `json:"reply_count"`
-	LikeCount     int        `json:"like_count"`
-	IsLiked       bool       `json:"is_liked"`
-	IsFavorited   bool       `json:"is_favorited"`
-	LastRepliedAt time.Time  `json:"last_replied_at"`
-	LastReplierID *int64     `json:"last_replier_id"`
-	CreatedAt     time.Time  `json:"created_at"`
+	ID            int64     `json:"id"`
+	Board         BoardDTO  `json:"board"`
+	Author        AuthorDTO `json:"author"`
+	Title         string    `json:"title"`
+	Content       string    `json:"content"`
+	Status        string    `json:"status"`
+	IsSticky      bool      `json:"is_sticky"`
+	IsEssence     bool      `json:"is_essence"`
+	ViewCount     int64     `json:"view_count"`
+	ReplyCount    int       `json:"reply_count"`
+	LikeCount     int       `json:"like_count"`
+	IsLiked       bool      `json:"is_liked"`
+	IsFavorited   bool      `json:"is_favorited"`
+	LastRepliedAt time.Time `json:"last_replied_at"`
+	LastReplierID *int64    `json:"last_replier_id"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type PostDTO struct {
