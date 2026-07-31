@@ -1,6 +1,10 @@
 package config
 
-import "github.com/caarlos0/env/v11"
+import (
+	"time"
+
+	"github.com/caarlos0/env/v11"
+)
 
 type Config struct {
 	Env                       string `env:"APP_ENV" envDefault:"development"`
@@ -19,6 +23,9 @@ type Config struct {
 	SMTPFrom                  string `env:"SMTP_FROM" envDefault:""`
 	UploadDir                 string `env:"UPLOAD_DIR" envDefault:"./uploads"`
 	AllowedOrigins            string `env:"CORS_ALLOWED_ORIGINS" envDefault:"*"`
+	AccessTokenTTL            time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
+	RefreshTokenTTL           time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"720h"`
+	AppBaseURL                string        `env:"APP_BASE_URL" envDefault:"http://localhost:8080"`
 }
 
 func Load() (*Config, error) {

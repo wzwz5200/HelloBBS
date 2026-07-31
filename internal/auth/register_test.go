@@ -1,0 +1,73 @@
+//go:build integration
+
+package auth
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"bbs/internal/config"
+	"bbs/internal/database"
+	"bbs/internal/redisx"
+)
+
+func testService(t *testing.T) *Service {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	raddr := os.Getenv("TEST_REDIS_ADDR")
+	if dsn == "" || raddr == "" {
+		t.Skip("未设置 TEST_DATABASE_URL / TEST_REDIS_ADDR")
+	}
+	db, err := database.Open(dsn)
+	if err != nil {
+		t.Fatalf("Open db error = %v", err)
+	}
+	rdb := redisx.NewClient(raddr, "", 0)
+	cfg := &config.Config{
+		JWTSecret:                "test-secret",
+		AppBaseURL:               "http://localhost:8080",
+		AccessTokenTTL:           tokenTTL15m,
+		RefreshTokenTTL:          tokenTTL30d,
+		EmailVerificationRequired: true,
+	}
+	return NewService(db, rdb, cfg, nil)
+}
+
+func TestRegisterAndVerifyEmail(t *testing.T) {
+	svc := testService(t)
+	ctx := context.Background()
+	user, err := svc.Register(ctx, RegisterParams{
+		Username: "alice",
+		Email:    "alice@example.com",
+		Password: "Password123",
+	})
+	if err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	if user.ID == 0 || user.Role != "user" || user.Status != "normal" {
+		t.Errorf("注册结果异常: %+v", user)
+	}
+	if _, err := svc.Register(ctx, RegisterParams{Username: "alice", Email: "x@example.com", Password: "Password123"}); err == nil {
+		t.Error("重复用户名应报错")
+	}
+	if _, err := svc.Register(ctx, RegisterParams{Username: "bob", Email: "alice@example.com", Password: "Password123"}); err == nil {
+		t.Error("重复邮箱应报错")
+	}
+
+	keys, err := svc.rdb.Keys(ctx, verifyEmailKey+"*").Result()
+	if err != nil || len(keys) == 0 {
+		t.Fatalf("未找到邮箱验证 token 键: keys=%v err=%v", keys, err)
+	}
+	token := keys[0][len(verifyEmailKey):]
+	if err := svc.VerifyEmail(ctx, token); err != nil {
+		t.Fatalf("VerifyEmail() error = %v", err)
+	}
+	u2, err := svc.repo.FindUserByUsername("alice")
+	if err != nil {
+		t.Fatalf("FindUserByUsername() error = %v", err)
+	}
+	if u2.EmailVerifiedAt == nil {
+		t.Error("邮箱应标记为已验证")
+	}
+}
