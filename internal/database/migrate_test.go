@@ -21,12 +21,12 @@ func TestMigrateUp(t *testing.T) {
 	}
 	var n int64
 	if err := db.Raw(
-		"SELECT count(*) FROM information_schema.tables WHERE table_name IN ('users', 'refresh_tokens', 'boards', 'threads', 'posts', 'likes', 'favorites')",
+		"SELECT count(*) FROM information_schema.tables WHERE table_name IN ('users', 'refresh_tokens', 'boards', 'threads', 'posts', 'likes', 'favorites', 'notifications', 'messages', 'follows')",
 	).Scan(&n).Error; err != nil {
 		t.Fatalf("查询表失败: %v", err)
 	}
-	if n != 7 {
-		t.Errorf("核心表数量 = %d, want 7", n)
+	if n != 10 {
+		t.Errorf("核心表数量 = %d, want 10", n)
 	}
 	var seedCount int64
 	if err := db.Raw("SELECT count(*) FROM boards").Scan(&seedCount).Error; err != nil {
