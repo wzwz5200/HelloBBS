@@ -53,7 +53,7 @@ func toBoardDTO(b *model.Board) BoardDTO {
 	}
 }
 
-func toThreadDTO(t *model.Thread, liked, favorited bool) ThreadDTO {
+func ThreadToDTO(t *model.Thread, liked, favorited bool) ThreadDTO {
 	return ThreadDTO{
 		ID: t.ID, Board: toBoardDTO(t.Board), Author: toAuthorDTO(t.Author),
 		Title: t.Title, Content: t.Content, Status: t.Status,
@@ -118,7 +118,7 @@ func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*Thre
 	if err != nil {
 		return nil, err
 	}
-	dto := toThreadDTO(thread, false, false)
+	dto := ThreadToDTO(thread, false, false)
 	return &dto, nil
 }
 
@@ -150,7 +150,7 @@ func (s *Service) ListThreads(ctx context.Context, q ThreadQuery) ([]ThreadDTO, 
 	out := make([]ThreadDTO, 0, len(threads))
 	for i := range threads {
 		id := threads[i].ID
-		out = append(out, toThreadDTO(&threads[i], likedMap[id], favMap[id]))
+		out = append(out, ThreadToDTO(&threads[i], likedMap[id], favMap[id]))
 	}
 	return out, total, nil
 }
@@ -171,7 +171,7 @@ func (s *Service) ThreadDetail(ctx context.Context, id, userID int64) (*ThreadDT
 	}
 	liked, _ := s.repo.LikeExists(userID, "thread", id)
 	favorited, _ := s.repo.FavoriteExists(userID, id)
-	dto := toThreadDTO(thread, liked, favorited)
+	dto := ThreadToDTO(thread, liked, favorited)
 	dto.ViewCount++
 	return &dto, nil
 }
@@ -199,7 +199,7 @@ func (s *Service) UpdateThread(ctx context.Context, id, userID int64, title, con
 		return nil, err
 	}
 	thread.Title, thread.Content = title, content
-	dto := toThreadDTO(thread, false, false)
+	dto := ThreadToDTO(thread, false, false)
 	return &dto, nil
 }
 
@@ -435,7 +435,7 @@ func (s *Service) MyFavorites(ctx context.Context, userID int64, page, pageSize 
 	}
 	out := make([]ThreadDTO, 0, len(threads))
 	for i := range threads {
-		out = append(out, toThreadDTO(&threads[i], false, true))
+		out = append(out, ThreadToDTO(&threads[i], false, true))
 	}
 	return out, total, nil
 }
