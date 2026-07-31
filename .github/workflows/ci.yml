@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: bbs
+          POSTGRES_PASSWORD: bbs
+          POSTGRES_DB: bbs_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bbs"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go test -tags=integration ./...
+        env:
+          TEST_DATABASE_URL: postgres://bbs:bbs@localhost:5432/bbs_test?sslmode=disable
+          TEST_REDIS_ADDR: localhost:6379
+      - run: go build ./...

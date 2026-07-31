@@ -1,0 +1,28 @@
+.PHONY: build test test-unit test-integration vet migrate-up migrate-down dev
+
+build:
+	go build -o bin/server ./cmd/server
+	go build -o bin/worker ./cmd/worker
+	go build -o bin/migrate ./cmd/migrate
+
+test: test-unit test-integration
+
+test-unit:
+	go test ./...
+
+test-integration:
+	TEST_DATABASE_URL=postgres://bbs:bbs@localhost:5432/bbs?sslmode=disable \
+	TEST_REDIS_ADDR=localhost:6379 \
+	go test -tags=integration ./...
+
+vet:
+	go vet ./...
+
+migrate-up:
+	go run ./cmd/migrate
+
+migrate-down:
+	go run ./cmd/migrate -down
+
+dev:
+	go run ./cmd/server
