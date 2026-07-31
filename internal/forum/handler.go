@@ -1,0 +1,101 @@
+package forum
+
+import (
+	"context"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+
+	"bbs/internal/middleware"
+	"bbs/internal/response"
+	"bbs/internal/validation"
+)
+
+type Handler struct{ svc *Service }
+
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+func (h *Handler) ListBoards(c fiber.Ctx) error {
+	boards, err := h.svc.ListBoards()
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, boards)
+}
+
+func (h *Handler) BoardBySlug(c fiber.Ctx) error {
+	board, err := h.svc.BoardBySlug(c.Params("slug"))
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, board)
+}
+
+type createThreadBody struct {
+	BoardSlug string `json:"board_slug" validate:"required"`
+	Title     string `json:"title" validate:"required"`
+	Content   string `json:"content" validate:"required"`
+}
+
+func (h *Handler) CreateThread(c fiber.Ctx) error {
+	var body createThreadBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	if err := validation.Struct(&body); err != nil {
+		return response.WriteError(c, response.NewError("validation_error", err.Error(), 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	thread, err := h.svc.CreateThread(ctx, CreateThreadParams{
+		BoardSlug: body.BoardSlug, AuthorID: middleware.UserID(c),
+		Title: body.Title, Content: body.Content,
+	})
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.Created(c, thread)
+}
+
+func (h *Handler) ListThreads(c fiber.Ctx) error {
+	page, pageSize := parsePagination(c)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.ListThreads(ctx, ThreadQuery{
+		BoardSlug: c.Query("board"), Sort: c.Query("sort", "latest"),
+		Page: page, PageSize: pageSize, UserID: middleware.UserID(c),
+	})
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, PageResult[ThreadDTO]{Items: items, Total: total, Page: page, PageSize: pageSize})
+}
+
+func (h *Handler) ThreadDetail(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	thread, err := h.svc.ThreadDetail(ctx, id, middleware.UserID(c))
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, thread)
+}
+
+func parsePagination(c fiber.Ctx) (int, int) {
+	page := fiber.Query[int](c, "page", 1)
+	if page < 1 {
+		page = 1
+	}
+	pageSize := fiber.Query[int](c, "page_size", 20)
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 50 {
+		pageSize = 50
+	}
+	return page, pageSize
+}

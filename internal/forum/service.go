@@ -1,0 +1,203 @@
+package forum
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"bbs/internal/model"
+	"bbs/internal/response"
+	"bbs/internal/validation"
+)
+
+type Service struct{ repo *Repo }
+
+func NewService(repo *Repo) *Service { return &Service{repo: repo} }
+
+func toAuthorDTO(u *model.User) AuthorDTO {
+	if u == nil {
+		return AuthorDTO{}
+	}
+	return AuthorDTO{ID: u.ID, Username: u.Username, AvatarURL: u.AvatarURL}
+}
+
+func toBoardDTO(b *model.Board) BoardDTO {
+	return BoardDTO{
+		ID: b.ID, Name: b.Name, Slug: b.Slug, Description: b.Description,
+		Icon: b.Icon, SortOrder: b.SortOrder, CreatedAt: b.CreatedAt,
+	}
+}
+
+func toThreadDTO(t *model.Thread, liked, favorited bool) ThreadDTO {
+	return ThreadDTO{
+		ID: t.ID, Board: toBoardDTO(t.Board), Author: toAuthorDTO(t.Author),
+		Title: t.Title, Content: t.Content, Status: t.Status,
+		IsSticky: t.IsSticky, IsEssence: t.IsEssence,
+		ViewCount: t.ViewCount, ReplyCount: t.ReplyCount, LikeCount: t.LikeCount,
+		IsLiked: liked, IsFavorited: favorited,
+		LastRepliedAt: t.LastRepliedAt, LastReplierID: t.LastReplierID, CreatedAt: t.CreatedAt,
+	}
+}
+
+func (s *Service) ListBoards() ([]BoardDTO, error) {
+	boards, err := s.repo.ListBoards()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]BoardDTO, 0, len(boards))
+	for i := range boards {
+		out = append(out, toBoardDTO(&boards[i]))
+	}
+	return out, nil
+}
+
+func (s *Service) BoardBySlug(slug string) (*BoardDTO, error) {
+	b, err := s.repo.FindBoardBySlug(slug)
+	if err == ErrNotFound {
+		return nil, response.NewError("board_not_found", "版块不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	dto := toBoardDTO(b)
+	return &dto, nil
+}
+
+func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*ThreadDTO, error) {
+	board, err := s.repo.FindBoardBySlug(p.BoardSlug)
+	if err == ErrNotFound {
+		return nil, response.NewError("board_not_found", "版块不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !board.IsVisible {
+		return nil, response.NewError("board_hidden", "版块不可用", 404)
+	}
+	title := strings.TrimSpace(p.Title)
+	content := strings.TrimSpace(p.Content)
+	if len([]rune(title)) < 3 || len([]rune(title)) > 100 {
+		return nil, response.NewError("title_invalid", "标题需为 3-100 字", 400)
+	}
+	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
+		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
+	}
+	t := &model.Thread{
+		BoardID: board.ID, AuthorID: p.AuthorID, Title: title, Content: content,
+		Status: "normal", LastRepliedAt: time.Now(),
+	}
+	if err := s.repo.CreateThread(t); err != nil {
+		return nil, err
+	}
+	thread, err := s.repo.FindThreadByID(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	dto := toThreadDTO(thread, false, false)
+	return &dto, nil
+}
+
+func (s *Service) ListThreads(ctx context.Context, q ThreadQuery) ([]ThreadDTO, int64, error) {
+	if q.Page < 1 {
+		q.Page = 1
+	}
+	if q.PageSize < 1 || q.PageSize > 50 {
+		q.PageSize = 20
+	}
+	if q.Sort == "" {
+		q.Sort = "latest"
+	}
+	threads, total, err := s.repo.ListThreads(ThreadFilter{
+		BoardSlug: q.BoardSlug, Sort: q.Sort, Page: q.Page, PageSize: q.PageSize,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := threadIDs(threads)
+	likedMap, err := s.repo.BatchLiked(q.UserID, "thread", ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	favMap, err := s.repo.BatchFavorited(q.UserID, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]ThreadDTO, 0, len(threads))
+	for i := range threads {
+		id := threads[i].ID
+		out = append(out, toThreadDTO(&threads[i], likedMap[id], favMap[id]))
+	}
+	return out, total, nil
+}
+
+func (s *Service) ThreadDetail(ctx context.Context, id, userID int64) (*ThreadDTO, error) {
+	thread, err := s.repo.FindThreadByID(id)
+	if err == ErrNotFound {
+		return nil, response.NewError("thread_not_found", "帖子不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if thread.Status != "normal" {
+		return nil, response.NewError("thread_hidden", "帖子不存在", 404)
+	}
+	if err := s.repo.IncrementView(id); err != nil {
+		return nil, err
+	}
+	liked, _ := s.repo.LikeExists(userID, "thread", id)
+	favorited, _ := s.repo.FavoriteExists(userID, id)
+	dto := toThreadDTO(thread, liked, favorited)
+	dto.ViewCount++
+	return &dto, nil
+}
+
+func (s *Service) CreateBoard(ctx context.Context, p CreateBoardParams) (*BoardDTO, error) {
+	p.Name = strings.TrimSpace(p.Name)
+	p.Slug = strings.TrimSpace(p.Slug)
+	if len([]rune(p.Name)) < 1 || len([]rune(p.Name)) > 32 {
+		return nil, response.NewError("name_invalid", "版块名称需为 1-32 字", 400)
+	}
+	if !validation.IsUsernameValid(p.Slug) {
+		return nil, response.NewError("slug_invalid", "slug 需为 3-20 位字母数字下划线", 400)
+	}
+	b := &model.Board{Name: p.Name, Slug: p.Slug, Description: p.Description, Icon: p.Icon, SortOrder: p.SortOrder, IsVisible: p.IsVisible}
+	if err := s.repo.CreateBoard(b); err != nil {
+		return nil, response.NewError("slug_taken", "slug 已被使用", 409)
+	}
+	dto := toBoardDTO(b)
+	return &dto, nil
+}
+
+func (s *Service) DeleteBoard(ctx context.Context, id int64) error {
+	if _, err := s.repo.FindBoardByID(id); err == ErrNotFound {
+		return response.NewError("board_not_found", "版块不存在", 404)
+	} else if err != nil {
+		return err
+	}
+	n, err := s.repo.CountThreadsByBoard(id)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return response.NewError("board_not_empty", "版块下还有帖子,不能删除", 400)
+	}
+	return s.repo.DeleteBoard(id)
+}
+
+func (s *Service) SetThreadSticky(ctx context.Context, threadID int64, sticky bool) error {
+	if _, err := s.repo.FindThreadByID(threadID); err == ErrNotFound {
+		return response.NewError("thread_not_found", "帖子不存在", 404)
+	} else if err != nil {
+		return err
+	}
+	return s.repo.SetThreadSticky(threadID, sticky)
+}
+
+func (s *Service) SetThreadEssence(ctx context.Context, threadID int64, essence bool) error {
+	if _, err := s.repo.FindThreadByID(threadID); err == ErrNotFound {
+		return response.NewError("thread_not_found", "帖子不存在", 404)
+	} else if err != nil {
+		return err
+	}
+	return s.repo.SetThreadEssence(threadID, essence)
+}
