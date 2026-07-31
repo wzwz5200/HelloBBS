@@ -61,3 +61,25 @@ func HandleSendMail(m mailer.Mailer) asynq.HandlerFunc {
 		return m.Send(p.To, p.Subject, p.HTML)
 	}
 }
+
+const TypeCreateNotification = "notification:create"
+
+type CreateNotificationPayload struct {
+	RecipientID int64  `json:"recipient_id"`
+	ActorID     int64  `json:"actor_id"`
+	Type        string `json:"type"`
+	RefType     string `json:"ref_type"`
+	RefID       int64  `json:"ref_id"`
+}
+
+func EnqueueCreateNotification(client *asynq.Client, p CreateNotificationPayload) error {
+	if client == nil {
+		return errors.New("asynq client 为 nil")
+	}
+	payload, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	_, err = client.Enqueue(asynq.NewTask(TypeCreateNotification, payload))
+	return err
+}

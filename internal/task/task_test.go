@@ -64,3 +64,15 @@ func TestEnqueueSendMailRejectsEmpty(t *testing.T) {
 		t.Error("nil client 应返回包含 nil 的错误")
 	}
 }
+
+func TestCreateNotificationPayloadRoundTrip(t *testing.T) {
+	p := CreateNotificationPayload{RecipientID: 1, ActorID: 2, Type: "reply", RefType: "thread", RefID: 9}
+	b, _ := json.Marshal(p)
+	var p2 CreateNotificationPayload
+	if err := json.Unmarshal(b, &p2); err != nil {
+		t.Fatal(err)
+	}
+	if p2.RecipientID != 1 || p2.Type != "reply" || p2.RefID != 9 {
+		t.Errorf("roundtrip 失败: %+v", p2)
+	}
+}
