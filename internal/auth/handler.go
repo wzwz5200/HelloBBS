@@ -133,3 +133,44 @@ func (h *Handler) Logout(c fiber.Ctx) error {
 	}
 	return response.OK(c, map[string]string{"message": "已退出"})
 }
+
+type forgotPasswordBody struct {
+	Email string `json:"email" validate:"required,email"`
+}
+
+func (h *Handler) ForgotPassword(c fiber.Ctx) error {
+	var body forgotPasswordBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	if err := validation.Struct(&body); err != nil {
+		return response.WriteError(c, response.NewError("validation_error", err.Error(), 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.ForgotPassword(ctx, body.Email); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "如果该邮箱存在,已发送重置邮件"})
+}
+
+type resetPasswordBody struct {
+	Token       string `json:"token" validate:"required"`
+	NewPassword string `json:"new_password" validate:"required,min=8,max=72"`
+}
+
+func (h *Handler) ResetPassword(c fiber.Ctx) error {
+	var body resetPasswordBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	if err := validation.Struct(&body); err != nil {
+		return response.WriteError(c, response.NewError("validation_error", err.Error(), 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.ResetPassword(ctx, body.Token, body.NewPassword); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "密码已重置"})
+}

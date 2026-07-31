@@ -187,3 +187,49 @@ func (s *Service) Logout(ctx context.Context, raw string) error {
 	}
 	return s.repo.RevokeRefreshToken(rt.ID, time.Now())
 }
+
+func (s *Service) ForgotPassword(ctx context.Context, email string) error {
+	user, err := s.repo.FindUserByEmail(email)
+	if errors.Is(err, ErrNotFound) {
+		return nil // 防止邮箱枚举
+	}
+	if err != nil {
+		return err
+	}
+	token, err := randomToken()
+	if err != nil {
+		return err
+	}
+	if err := s.rdb.Set(ctx, resetPasswordKey+token, user.ID, resetPasswordTTL).Err(); err != nil {
+		return err
+	}
+	if s.task != nil {
+		payload, _ := json.Marshal(map[string]string{
+			"to": user.Email, "subject": "重置密码",
+			"html": mailer.ResetPasswordHTML(s.cfg.AppBaseURL, token),
+		})
+		_, _ = s.task.Enqueue(asynq.NewTask(task.TypeSendMail, payload))
+	}
+	return nil
+}
+
+func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) error {
+	val, err := s.rdb.Get(ctx, resetPasswordKey+token).Int64()
+	if err == redis.Nil {
+		return response.NewError("reset_token_invalid", "重置链接无效或已过期", 400)
+	}
+	if err != nil {
+		return err
+	}
+	hash, err := HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.UpdatePassword(val, hash); err != nil {
+		return err
+	}
+	if err := s.repo.RevokeAllUserRefreshTokens(val, time.Now()); err != nil {
+		return err
+	}
+	return s.rdb.Del(ctx, resetPasswordKey+token).Err()
+}
