@@ -181,6 +181,36 @@ func (r *Repo) ListPostsByThread(threadID int64, page, pageSize int) ([]model.Po
 	return posts, total, nil
 }
 
+func (r *Repo) ListThreadsByAuthor(authorID int64, page, pageSize int) ([]model.Thread, int64, error) {
+	q := r.db.Model(&model.Thread{}).Preload("Author").Preload("Board").
+		Where("author_id = ? AND status = ?", authorID, "normal")
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var threads []model.Thread
+	if err := q.Order("created_at DESC, id DESC").
+		Offset((page - 1) * pageSize).Limit(pageSize).Find(&threads).Error; err != nil {
+		return nil, 0, err
+	}
+	return threads, total, nil
+}
+
+func (r *Repo) ListPostsByAuthor(authorID int64, page, pageSize int) ([]model.Post, int64, error) {
+	q := r.db.Model(&model.Post{}).Preload("Author").
+		Where("author_id = ? AND status = ?", authorID, "normal")
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var posts []model.Post
+	if err := q.Order("created_at DESC, id DESC").
+		Offset((page - 1) * pageSize).Limit(pageSize).Find(&posts).Error; err != nil {
+		return nil, 0, err
+	}
+	return posts, total, nil
+}
+
 func (r *Repo) SoftDeletePost(id int64) error {
 	return r.db.Delete(&model.Post{}, id).Error
 }

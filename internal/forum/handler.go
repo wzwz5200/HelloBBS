@@ -220,6 +220,36 @@ func (h *Handler) MyFavorites(c fiber.Ctx) error {
 	return response.OK(c, PageResult[ThreadDTO]{Items: items, Total: total, Page: page, PageSize: pageSize})
 }
 
+func (h *Handler) UserThreads(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "用户 ID 无效", 400))
+	}
+	page, pageSize := parsePagination(c)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.ListThreadsByAuthor(ctx, id, middleware.UserID(c), page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, PageResult[ThreadDTO]{Items: items, Total: total, Page: page, PageSize: pageSize})
+}
+
+func (h *Handler) UserPosts(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "用户 ID 无效", 400))
+	}
+	page, pageSize := parsePagination(c)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.ListPostsByAuthor(ctx, id, page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, PageResult[PostDTO]{Items: items, Total: total, Page: page, PageSize: pageSize})
+}
+
 type boardBody struct {
 	Name        string `json:"name" validate:"required"`
 	Slug        string `json:"slug" validate:"required"`

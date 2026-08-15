@@ -119,6 +119,9 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v1.Post("/users/:id/follow", middleware.AuthRequired(cfg.JWTSecret), followHandler.Toggle)
 	v1.Get("/users/:id/followers", followHandler.Followers)
 	v1.Get("/users/:id/following", followHandler.Following)
+	v1.Get("/users/:id", userHandler.PublicProfile)
+	v1.Get("/users/:id/threads", forumHandler.UserThreads)
+	v1.Get("/users/:id/posts", forumHandler.UserPosts)
 	v1.Get("/search", searchHandler.Search)
 	v1.Post("/reports", middleware.AuthRequired(cfg.JWTSecret), adminHandler.CreateReport)
 

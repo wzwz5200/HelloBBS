@@ -25,6 +25,20 @@ func (h *Handler) Me(c fiber.Ctx) error {
 	return response.OK(c, u)
 }
 
+func (h *Handler) PublicProfile(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "用户 ID 无效", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	u, err := h.svc.GetPublicProfile(ctx, id)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, u)
+}
+
 type updateProfileBody struct {
 	Bio string `json:"bio" validate:"max=500"`
 }

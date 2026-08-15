@@ -28,6 +28,16 @@ func NewService(db *gorm.DB, cfg *config.Config) *Service {
 	return &Service{db: db, uploadDir: cfg.UploadDir}
 }
 
+type PublicUserDTO struct {
+	ID        int64     `json:"id"`
+	Username  string    `json:"username"`
+	Role      string    `json:"role"`
+	Status    string    `json:"status"`
+	AvatarURL string    `json:"avatar_url"`
+	Bio       string    `json:"bio"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 func (s *Service) GetProfile(ctx context.Context, userID int64) (*model.User, error) {
 	var u model.User
 	if err := s.db.WithContext(ctx).First(&u, userID).Error; err != nil {
@@ -37,6 +47,17 @@ func (s *Service) GetProfile(ctx context.Context, userID int64) (*model.User, er
 		return nil, err
 	}
 	return &u, nil
+}
+
+func (s *Service) GetPublicProfile(ctx context.Context, userID int64) (*PublicUserDTO, error) {
+	u, err := s.GetProfile(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &PublicUserDTO{
+		ID: u.ID, Username: u.Username, Role: u.Role, Status: u.Status,
+		AvatarURL: u.AvatarURL, Bio: u.Bio, CreatedAt: u.CreatedAt,
+	}, nil
 }
 
 func (s *Service) UpdateProfile(ctx context.Context, userID int64, bio string) error {

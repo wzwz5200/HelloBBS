@@ -331,6 +331,52 @@ func (s *Service) ListPosts(ctx context.Context, threadID int64, page, pageSize 
 	return out, total, nil
 }
 
+func (s *Service) ListThreadsByAuthor(ctx context.Context, authorID, viewerID int64, page, pageSize int) ([]ThreadDTO, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 50 {
+		pageSize = 20
+	}
+	threads, total, err := s.repo.ListThreadsByAuthor(authorID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := threadIDs(threads)
+	likedMap, err := s.repo.BatchLiked(viewerID, "thread", ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	favMap, err := s.repo.BatchFavorited(viewerID, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]ThreadDTO, 0, len(threads))
+	for i := range threads {
+		id := threads[i].ID
+		out = append(out, ThreadToDTO(&threads[i], likedMap[id], favMap[id]))
+	}
+	return out, total, nil
+}
+
+func (s *Service) ListPostsByAuthor(ctx context.Context, authorID int64, page, pageSize int) ([]PostDTO, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 50 {
+		pageSize = 20
+	}
+	posts, total, err := s.repo.ListPostsByAuthor(authorID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]PostDTO, 0, len(posts))
+	for i := range posts {
+		out = append(out, toPostDTO(&posts[i]))
+	}
+	return out, total, nil
+}
+
 func (s *Service) DeletePost(ctx context.Context, postID, userID int64) error {
 	post, err := s.repo.FindPostByID(postID)
 	if err == ErrNotFound {
