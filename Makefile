@@ -4,6 +4,7 @@ build:
 	go build -o bin/server ./cmd/server
 	go build -o bin/worker ./cmd/worker
 	go build -o bin/migrate ./cmd/migrate
+	go build -o bin/initadmin ./cmd/initadmin
 
 test: test-unit test-integration
 
