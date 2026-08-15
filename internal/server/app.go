@@ -150,6 +150,11 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	adminOnly.Get("/sensitive-words", adminHandler.ListSensitiveWords)
 	adminOnly.Post("/sensitive-words", adminHandler.AddSensitiveWord)
 	adminOnly.Delete("/sensitive-words/:id", adminHandler.DeleteSensitiveWord)
+	adminOnly.Get("/users", adminHandler.ListUsers)
+	adminOnly.Get("/threads", adminHandler.ListThreads)
+	adminOnly.Get("/posts", adminHandler.ListPosts)
+	adminOnly.Get("/boards", adminHandler.ListBoards)
+	adminOnly.Get("/stats", adminHandler.Stats)
 
 	app.Get("/uploads/*", static.New(cfg.UploadDir))
 	registerDocs(app)

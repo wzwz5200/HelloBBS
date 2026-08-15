@@ -169,3 +169,64 @@ func (h *Handler) DeleteSensitiveWord(c fiber.Ctx) error {
 	}
 	return response.OK(c, map[string]string{"message": "已删除"})
 }
+
+func (h *Handler) ListUsers(c fiber.Ctx) error {
+	status := c.Query("status")
+	page := fiber.Query[int](c, "page", 1)
+	pageSize := fiber.Query[int](c, "page_size", 20)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.ListUsers(ctx, status, page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize})
+}
+
+func (h *Handler) ListThreads(c fiber.Ctx) error {
+	status := c.Query("status")
+	page := fiber.Query[int](c, "page", 1)
+	pageSize := fiber.Query[int](c, "page_size", 20)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.ListThreads(ctx, status, page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize})
+}
+
+func (h *Handler) ListPosts(c fiber.Ctx) error {
+	status := c.Query("status")
+	page := fiber.Query[int](c, "page", 1)
+	pageSize := fiber.Query[int](c, "page_size", 20)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.ListPosts(ctx, status, page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize})
+}
+
+func (h *Handler) ListBoards(c fiber.Ctx) error {
+	page := fiber.Query[int](c, "page", 1)
+	pageSize := fiber.Query[int](c, "page_size", 20)
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	items, total, err := h.svc.ListBoards(ctx, page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize})
+}
+
+func (h *Handler) Stats(c fiber.Ctx) error {
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	stats, err := h.svc.Stats(ctx)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, stats)
+}

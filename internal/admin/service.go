@@ -148,3 +148,37 @@ func (s *Service) AddSensitiveWord(ctx context.Context, word string) error {
 func (s *Service) DeleteSensitiveWord(ctx context.Context, id int64) error {
 	return s.repo.DeleteSensitiveWord(id)
 }
+
+func (s *Service) ListUsers(ctx context.Context, status string, page, pageSize int) ([]model.User, int64, error) {
+	page, pageSize = normalizePage(page, pageSize)
+	return s.repo.ListUsers(status, page, pageSize)
+}
+
+func (s *Service) ListThreads(ctx context.Context, status string, page, pageSize int) ([]model.Thread, int64, error) {
+	page, pageSize = normalizePage(page, pageSize)
+	return s.repo.ListThreads(status, page, pageSize)
+}
+
+func (s *Service) ListPosts(ctx context.Context, status string, page, pageSize int) ([]model.Post, int64, error) {
+	page, pageSize = normalizePage(page, pageSize)
+	return s.repo.ListPosts(status, page, pageSize)
+}
+
+func (s *Service) ListBoards(ctx context.Context, page, pageSize int) ([]model.Board, int64, error) {
+	page, pageSize = normalizePage(page, pageSize)
+	return s.repo.ListBoards(page, pageSize)
+}
+
+func (s *Service) Stats(ctx context.Context) (Stats, error) {
+	return s.repo.Stats()
+}
+
+func normalizePage(page, pageSize int) (int, int) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 50 {
+		pageSize = 20
+	}
+	return page, pageSize
+}

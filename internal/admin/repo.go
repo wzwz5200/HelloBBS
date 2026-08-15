@@ -96,3 +96,96 @@ func (r *Repo) FindBoardIDBySlug(slug string) (int64, error) {
 func (r *Repo) DeleteThread(id int64) error { return r.db.Delete(&model.Thread{}, id).Error }
 
 func (r *Repo) DeletePost(id int64) error { return r.db.Delete(&model.Post{}, id).Error }
+
+func (r *Repo) ListUsers(status string, page, pageSize int) ([]model.User, int64, error) {
+	q := r.db.Model(&model.User{})
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var items []model.User
+	if err := q.Order("id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *Repo) ListThreads(status string, page, pageSize int) ([]model.Thread, int64, error) {
+	q := r.db.Model(&model.Thread{})
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var items []model.Thread
+	if err := q.Order("id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *Repo) ListPosts(status string, page, pageSize int) ([]model.Post, int64, error) {
+	q := r.db.Model(&model.Post{})
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var items []model.Post
+	if err := q.Order("id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *Repo) ListBoards(page, pageSize int) ([]model.Board, int64, error) {
+	q := r.db.Model(&model.Board{})
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var items []model.Board
+	if err := q.Order("sort_order ASC, id ASC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+type Stats struct {
+	Users          int64 `json:"users"`
+	Threads        int64 `json:"threads"`
+	Posts          int64 `json:"posts"`
+	Boards         int64 `json:"boards"`
+	ReportsPending int64 `json:"reports_pending"`
+	SensitiveWords int64 `json:"sensitive_words"`
+}
+
+func (r *Repo) Stats() (Stats, error) {
+	var s Stats
+	if err := r.db.Model(&model.User{}).Count(&s.Users).Error; err != nil {
+		return s, err
+	}
+	if err := r.db.Model(&model.Thread{}).Count(&s.Threads).Error; err != nil {
+		return s, err
+	}
+	if err := r.db.Model(&model.Post{}).Count(&s.Posts).Error; err != nil {
+		return s, err
+	}
+	if err := r.db.Model(&model.Board{}).Count(&s.Boards).Error; err != nil {
+		return s, err
+	}
+	if err := r.db.Model(&model.Report{}).Where("status = ?", "pending").Count(&s.ReportsPending).Error; err != nil {
+		return s, err
+	}
+	if err := r.db.Model(&model.SensitiveWord{}).Count(&s.SensitiveWords).Error; err != nil {
+		return s, err
+	}
+	return s, nil
+}
