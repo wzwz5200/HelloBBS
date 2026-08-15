@@ -2,7 +2,6 @@ package user
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -40,7 +39,8 @@ func (h *Handler) PublicProfile(c fiber.Ctx) error {
 }
 
 type updateProfileBody struct {
-	Bio string `json:"bio" validate:"max=500"`
+	Username *string `json:"username"`
+	Bio      *string `json:"bio"`
 }
 
 func (h *Handler) UpdateProfile(c fiber.Ctx) error {
@@ -50,10 +50,9 @@ func (h *Handler) UpdateProfile(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	if err := h.svc.UpdateProfile(ctx, middleware.UserID(c), strings.TrimSpace(body.Bio)); err != nil {
-		return response.WriteError(c, err)
-	}
-	u, err := h.svc.GetProfile(ctx, middleware.UserID(c))
+	u, err := h.svc.UpdateProfile(ctx, middleware.UserID(c), UpdateProfileParams{
+		Username: body.Username, Bio: body.Bio,
+	})
 	if err != nil {
 		return response.WriteError(c, err)
 	}

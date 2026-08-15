@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -17,6 +18,7 @@ import (
 	"bbs/internal/config"
 	"bbs/internal/model"
 	"bbs/internal/response"
+	"bbs/internal/validation"
 )
 
 type Service struct {
@@ -36,6 +38,11 @@ type PublicUserDTO struct {
 	AvatarURL string    `json:"avatar_url"`
 	Bio       string    `json:"bio"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type UpdateProfileParams struct {
+	Username *string
+	Bio      *string
 }
 
 func (s *Service) GetProfile(ctx context.Context, userID int64) (*model.User, error) {
@@ -60,11 +67,44 @@ func (s *Service) GetPublicProfile(ctx context.Context, userID int64) (*PublicUs
 	}, nil
 }
 
-func (s *Service) UpdateProfile(ctx context.Context, userID int64, bio string) error {
-	if len([]rune(bio)) > 500 {
-		return response.NewError("bio_too_long", "签名不能超过 500 字", 400)
+func (s *Service) UpdateProfile(ctx context.Context, userID int64, p UpdateProfileParams) (*model.User, error) {
+	u, err := s.GetProfile(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
-	return s.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).Update("bio", bio).Error
+	updates := map[string]any{}
+	if p.Username != nil {
+		name := strings.TrimSpace(*p.Username)
+		if !validation.IsUsernameValid(name) {
+			return nil, response.NewError("username_invalid", "用户名需为 3-20 位字母、数字或下划线,且不能以下划线开头或结尾", 400)
+		}
+		if name != u.Username {
+			var n int64
+			if err := s.db.WithContext(ctx).Model(&model.User{}).
+				Where("username = ? AND id <> ?", name, userID).Count(&n).Error; err != nil {
+				return nil, err
+			}
+			if n > 0 {
+				return nil, response.NewError("username_taken", "用户名已被占用", 409)
+			}
+			updates["username"] = name
+		}
+	}
+	if p.Bio != nil {
+		bio := strings.TrimSpace(*p.Bio)
+		if len([]rune(bio)) > 500 {
+			return nil, response.NewError("bio_too_long", "签名不能超过 500 字", 400)
+		}
+		updates["bio"] = bio
+	}
+	if len(updates) == 0 {
+		return u, nil
+	}
+	if err := s.db.WithContext(ctx).Model(&model.User{}).
+		Where("id = ?", userID).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+	return s.GetProfile(ctx, userID)
 }
 
 func (s *Service) SaveAvatar(ctx context.Context, userID int64, file multipart.File, header *multipart.FileHeader) (string, error) {

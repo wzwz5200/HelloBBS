@@ -86,7 +86,8 @@ func TestAvatarUploadAndProfile(t *testing.T) {
 		t.Fatalf("头像文件数量 = %d, want 1", len(matches))
 	}
 
-	if err := svc.UpdateProfile(context.Background(), uid, "新签名"); err != nil {
+	bio := "新签名"
+	if _, err := svc.UpdateProfile(context.Background(), uid, UpdateProfileParams{Bio: &bio}); err != nil {
 		t.Fatalf("UpdateProfile() error = %v", err)
 	}
 	user, err := svc.GetProfile(context.Background(), uid)

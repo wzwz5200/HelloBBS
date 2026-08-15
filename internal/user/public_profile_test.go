@@ -29,7 +29,8 @@ func TestPublicProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.UpdateProfile(context.Background(), uid, "公开签名"); err != nil {
+	bio := "公开签名"
+	if _, err := svc.UpdateProfile(context.Background(), uid, UpdateProfileParams{Bio: &bio}); err != nil {
 		t.Fatal(err)
 	}
 
