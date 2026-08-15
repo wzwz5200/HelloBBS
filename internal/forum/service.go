@@ -391,6 +391,32 @@ func (s *Service) DeletePost(ctx context.Context, postID, userID int64) error {
 	return s.repo.SoftDeletePost(postID)
 }
 
+func (s *Service) UpdatePost(ctx context.Context, postID, userID int64, content string) (*PostDTO, error) {
+	post, err := s.repo.FindPostByID(postID)
+	if err == ErrNotFound {
+		return nil, response.NewError("post_not_found", "回复不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if post.AuthorID != userID {
+		return nil, response.NewError("forbidden", "只能编辑自己的回复", 403)
+	}
+	content = strings.TrimSpace(content)
+	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
+		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
+	}
+	if matched := s.checkSensitive(content); len(matched) > 0 {
+		return nil, response.NewError("content_blocked", "内容包含违规词:"+matched[0], 400)
+	}
+	if err := s.repo.UpdatePostContent(postID, content); err != nil {
+		return nil, err
+	}
+	post.Content = content
+	dto := toPostDTO(post)
+	return &dto, nil
+}
+
 func (s *Service) ToggleLike(ctx context.Context, userID int64, targetType string, targetID int64) (bool, int, error) {
 	if targetType != "thread" && targetType != "post" {
 		return false, 0, response.NewError("target_type_invalid", "点赞目标类型无效", 400)
@@ -519,6 +545,51 @@ func (s *Service) CreateBoard(ctx context.Context, p CreateBoardParams) (*BoardD
 		return nil, response.NewError("slug_taken", "slug 已被使用", 409)
 	}
 	dto := toBoardDTO(b)
+	return &dto, nil
+}
+
+func (s *Service) UpdateBoard(ctx context.Context, id int64, p UpdateBoardParams) (*BoardDTO, error) {
+	board, err := s.repo.FindBoardByID(id)
+	if err == ErrNotFound {
+		return nil, response.NewError("board_not_found", "版块不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if p.Name != nil {
+		board.Name = strings.TrimSpace(*p.Name)
+	}
+	if p.Slug != nil {
+		board.Slug = strings.TrimSpace(*p.Slug)
+	}
+	if p.Description != nil {
+		board.Description = *p.Description
+	}
+	if p.Icon != nil {
+		board.Icon = *p.Icon
+	}
+	if p.SortOrder != nil {
+		board.SortOrder = *p.SortOrder
+	}
+	if p.IsVisible != nil {
+		board.IsVisible = *p.IsVisible
+	}
+	if len([]rune(board.Name)) < 1 || len([]rune(board.Name)) > 32 {
+		return nil, response.NewError("name_invalid", "版块名称需为 1-32 字", 400)
+	}
+	if !validation.IsUsernameValid(board.Slug) {
+		return nil, response.NewError("slug_invalid", "slug 需为 3-20 位字母数字下划线", 400)
+	}
+	existing, err := s.repo.FindBoardBySlug(board.Slug)
+	if err == nil && existing.ID != id {
+		return nil, response.NewError("slug_taken", "slug 已被使用", 409)
+	} else if err != nil && err != ErrNotFound {
+		return nil, err
+	}
+	if err := s.repo.UpdateBoard(board); err != nil {
+		return nil, err
+	}
+	dto := toBoardDTO(board)
 	return &dto, nil
 }
 

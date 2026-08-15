@@ -167,6 +167,31 @@ func (h *Handler) DeletePost(c fiber.Ctx) error {
 	return response.OK(c, map[string]string{"message": "已删除"})
 }
 
+type updatePostBody struct {
+	Content string `json:"content" validate:"required"`
+}
+
+func (h *Handler) UpdatePost(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "回复 ID 无效", 400))
+	}
+	var body updatePostBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	if err := validation.Struct(&body); err != nil {
+		return response.WriteError(c, response.NewError("validation_error", err.Error(), 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	post, err := h.svc.UpdatePost(ctx, id, middleware.UserID(c), body.Content)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, post)
+}
+
 func (h *Handler) ToggleThreadLike(c fiber.Ctx) error {
 	id := fiber.Params[int64](c, "id")
 	if id <= 0 {
@@ -288,6 +313,36 @@ func (h *Handler) DeleteBoard(c fiber.Ctx) error {
 		return response.WriteError(c, err)
 	}
 	return response.OK(c, map[string]string{"message": "已删除"})
+}
+
+type updateBoardBody struct {
+	Name        *string `json:"name"`
+	Slug        *string `json:"slug"`
+	Description *string `json:"description"`
+	Icon        *string `json:"icon"`
+	SortOrder   *int    `json:"sort_order"`
+	IsVisible   *bool   `json:"is_visible"`
+}
+
+func (h *Handler) UpdateBoard(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "版块 ID 无效", 400))
+	}
+	var body updateBoardBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	board, err := h.svc.UpdateBoard(ctx, id, UpdateBoardParams{
+		Name: body.Name, Slug: body.Slug, Description: body.Description,
+		Icon: body.Icon, SortOrder: body.SortOrder, IsVisible: body.IsVisible,
+	})
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, board)
 }
 
 type flagBody struct {

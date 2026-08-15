@@ -215,6 +215,10 @@ func (r *Repo) SoftDeletePost(id int64) error {
 	return r.db.Delete(&model.Post{}, id).Error
 }
 
+func (r *Repo) UpdatePostContent(id int64, content string) error {
+	return r.db.Model(&model.Post{}).Where("id = ?", id).Update("content", content).Error
+}
+
 func (r *Repo) UpdateThreadReplyMeta(threadID int64, replyCount int, lastReplierID int64) error {
 	return r.db.Model(&model.Thread{}).Where("id = ?", threadID).
 		Updates(map[string]any{

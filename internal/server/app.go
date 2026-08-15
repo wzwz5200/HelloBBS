@@ -94,6 +94,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v1.Get("/threads/:id/posts", forumHandler.ListPosts)
 	v1.Post("/threads/:id/posts", middleware.AuthRequired(cfg.JWTSecret), forumHandler.CreatePost)
 	v1.Delete("/posts/:id", middleware.AuthRequired(cfg.JWTSecret), forumHandler.DeletePost)
+	v1.Patch("/posts/:id", middleware.AuthRequired(cfg.JWTSecret), forumHandler.UpdatePost)
 	v1.Post("/threads/:id/like", middleware.AuthRequired(cfg.JWTSecret), forumHandler.ToggleThreadLike)
 	v1.Post("/posts/:id/like", middleware.AuthRequired(cfg.JWTSecret), forumHandler.TogglePostLike)
 	v1.Post("/threads/:id/favorite", middleware.AuthRequired(cfg.JWTSecret), forumHandler.ToggleFavorite)
@@ -101,6 +102,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 
 	admin := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin"))
 	admin.Post("/boards", forumHandler.CreateBoard)
+	admin.Patch("/boards/:id", forumHandler.UpdateBoard)
 	admin.Delete("/boards/:id", forumHandler.DeleteBoard)
 	mod := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin", "mod"))
 	mod.Post("/threads/:id/sticky", forumHandler.SetThreadSticky)

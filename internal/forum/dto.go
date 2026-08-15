@@ -84,3 +84,12 @@ type CreateBoardParams struct {
 	SortOrder   int
 	IsVisible   bool
 }
+
+type UpdateBoardParams struct {
+	Name        *string
+	Slug        *string
+	Description *string
+	Icon        *string
+	SortOrder   *int
+	IsVisible   *bool
+}
