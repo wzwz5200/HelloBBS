@@ -1,10 +1,25 @@
 openapi: 3.0.3
 info:
   title: BBS API
-  version: 1.0.0
-  description: BBS 论坛后端 API(第一期)
+  version: 1.1.0
+  description: BBS 论坛后端 API(第一期完整契约)
 servers:
   - url: /
+tags:
+  - name: auth
+    description: 认证与账号安全
+  - name: user
+    description: 用户资料
+  - name: forum
+    description: 版块、帖子与回复
+  - name: interaction
+    description: 通知、私信、关注、点赞、收藏
+  - name: search
+    description: 全文搜索
+  - name: admin
+    description: 举报与治理、后台管理
+  - name: system
+    description: 文档、健康检查、指标、静态文件
 components:
   securitySchemes:
     bearerAuth:
@@ -14,6 +29,7 @@ components:
   schemas:
     Envelope:
       type: object
+      required: [code, message, data, request_id]
       properties:
         code:
           type: string
@@ -21,51 +37,581 @@ components:
         message:
           type: string
           example: ok
-        data:
-          type: object
+        data: {}
         request_id:
           type: string
+          example: req_xxxxxxxx
+    ErrorEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            code:
+              type: string
+              example: validation_error
+            message:
+              type: string
+            data:
+              nullable: true
+              example: null
+
     User:
       type: object
+      required: [id, username, email, role, status, avatar_url, bio, created_at, updated_at]
       properties:
         id: { type: integer, example: 1 }
         username: { type: string, example: alice }
         email: { type: string, example: alice@example.com }
-        role: { type: string, example: user }
-        status: { type: string, example: normal }
-        avatar_url: { type: string }
-        bio: { type: string }
-        email_verified_at: { type: string, nullable: true }
-        created_at: { type: string }
+        role: { type: string, enum: [user, mod, admin], example: user }
+        status: { type: string, enum: [normal, banned], example: normal }
+        avatar_url: { type: string, example: /uploads/avatars/u1-123.png }
+        bio: { type: string, example: 你好,我是 alice }
+        email_verified_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PublicUser:
+      type: object
+      required: [id, username, role, status, avatar_url, bio, created_at]
+      properties:
+        id: { type: integer, example: 1 }
+        username: { type: string, example: alice }
+        role: { type: string, enum: [user, mod, admin], example: user }
+        status: { type: string, enum: [normal, banned], example: normal }
+        avatar_url: { type: string, example: /uploads/avatars/u1-123.png }
+        bio: { type: string, example: 你好,我是 alice }
+        created_at: { type: string, format: date-time }
+
+    AuthToken:
+      type: object
+      required: [access_token, refresh_token, token_type]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, enum: [Bearer], example: Bearer }
+    Captcha:
+      type: object
+      required: [captcha_id, image]
+      properties:
+        captcha_id: { type: string, description: 提交注册/登录时回传的验证码 ID }
+        image:
+          type: string
+          description: PNG 图片的 base64 编码
+          example: iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
+    ActionMessage:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    AvatarResult:
+      type: object
+      required: [avatar_url]
+      properties:
+        avatar_url: { type: string, example: /uploads/avatars/u1-123.png }
+    UnreadResult:
+      type: object
+      required: [unread]
+      properties:
+        unread: { type: integer, example: 3 }
+
+    Board:
+      type: object
+      required: [id, name, slug, description, icon, sort_order, created_at]
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: 综合讨论 }
+        slug: { type: string, example: general }
+        description: { type: string, example: 新人报到、闲聊 }
+        icon: { type: string, example: chat }
+        sort_order: { type: integer, example: 1 }
+        created_at: { type: string, format: date-time }
+    BoardList:
+      type: array
+      items: { $ref: "#/components/schemas/Board" }
+    Author:
+      type: object
+      required: [id, username, avatar_url]
+      properties:
+        id: { type: integer, example: 1 }
+        username: { type: string, example: alice }
+        avatar_url: { type: string, example: /uploads/avatars/u1-123.png }
     Thread:
       type: object
+      required: [id, board, author, title, content, status, is_sticky, is_essence, view_count, reply_count, like_count, is_liked, is_favorited, last_replied_at, created_at]
       properties:
-        id: { type: integer }
-        title: { type: string }
-        content: { type: string }
-        is_sticky: { type: boolean }
-        is_essence: { type: boolean }
-        view_count: { type: integer }
-        reply_count: { type: integer }
-        like_count: { type: integer }
-        created_at: { type: string }
+        id: { type: integer, example: 10 }
+        board: { $ref: "#/components/schemas/Board" }
+        author: { $ref: "#/components/schemas/Author" }
+        title: { type: string, example: 新人报到 }
+        content: { type: string, example: 大家好 }
+        status: { type: string, enum: [normal, deleted], example: normal }
+        is_sticky: { type: boolean, example: false }
+        is_essence: { type: boolean, example: false }
+        view_count: { type: integer, example: 128 }
+        reply_count: { type: integer, example: 5 }
+        like_count: { type: integer, example: 3 }
+        is_liked: { type: boolean, example: false }
+        is_favorited: { type: boolean, example: false }
+        last_replied_at: { type: string, format: date-time }
+        last_replier_id: { type: integer, nullable: true, example: 2 }
+        created_at: { type: string, format: date-time }
+    ThreadPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Thread" }
+        total: { type: integer, example: 42 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
     Post:
       type: object
+      required: [id, thread_id, author, parent_id, content, like_count, created_at]
       properties:
-        id: { type: integer }
-        thread_id: { type: integer }
-        parent_id: { type: integer, nullable: true }
-        content: { type: string }
-        like_count: { type: integer }
-        created_at: { type: string }
-    Page:
+        id: { type: integer, example: 100 }
+        thread_id: { type: integer, example: 10 }
+        author: { $ref: "#/components/schemas/Author" }
+        parent_id: { type: integer, nullable: true, example: null }
+        content: { type: string, example: 欢迎! }
+        like_count: { type: integer, example: 1 }
+        created_at: { type: string, format: date-time }
+    PostPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Post" }
+        total: { type: integer, example: 42 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+    LikeResult:
+      type: object
+      required: [liked, like_count]
+      properties:
+        liked: { type: boolean, example: true }
+        like_count: { type: integer, example: 4 }
+    FavoriteResult:
+      type: object
+      required: [favorited]
+      properties:
+        favorited: { type: boolean, example: true }
+    StickyResult:
+      type: object
+      required: [is_sticky]
+      properties:
+        is_sticky: { type: boolean, example: true }
+    EssenceResult:
+      type: object
+      required: [is_essence]
+      properties:
+        is_essence: { type: boolean, example: true }
+
+    Notification:
+      type: object
+      required: [id, recipient_id, actor_id, type, ref_type, ref_id, is_read, created_at]
+      properties:
+        id: { type: integer, example: 5 }
+        recipient_id: { type: integer, example: 1 }
+        actor_id: { type: integer, nullable: true, example: 2 }
+        type: { type: string, enum: [reply, like, mention, follow], example: reply }
+        ref_type: { type: string, enum: [thread, post, user], example: thread }
+        ref_id: { type: integer, example: 10 }
+        is_read: { type: boolean, example: false }
+        read_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    NotificationPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
+        total: { type: integer, example: 12 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+
+    Message:
+      type: object
+      required: [id, sender_id, recipient_id, content, is_read, created_at]
+      properties:
+        id: { type: integer, example: 200 }
+        sender_id: { type: integer, example: 1 }
+        recipient_id: { type: integer, example: 2 }
+        content: { type: string, example: 你好 }
+        is_read: { type: boolean, example: false }
+        read_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    MessagePage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Message" }
+        total: { type: integer, example: 42 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+    Conversation:
+      type: object
+      required: [other_id, last_content, last_at, unread]
+      properties:
+        other_id: { type: integer, example: 2 }
+        last_content: { type: string, example: 最近一条消息 }
+        last_at:
+          type: string
+          example: "2026-07-31T17:00:00+08:00"
+        unread: { type: integer, example: 2 }
+    ConversationList:
+      type: array
+      items: { $ref: "#/components/schemas/Conversation" }
+    FollowResult:
+      type: object
+      required: [following]
+      properties:
+        following: { type: boolean, example: true }
+    UserIDPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          description: 用户 ID 列表(当前实现只返回 ID)
+          items: { type: integer, example: 2 }
+        total: { type: integer, example: 12 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+
+    Report:
+      type: object
+      required: [id, reporter_id, target_type, target_id, reason, status, note, created_at]
+      properties:
+        id: { type: integer, example: 7 }
+        reporter_id: { type: integer, example: 3 }
+        target_type: { type: string, enum: [thread, post, user], example: thread }
+        target_id: { type: integer, example: 10 }
+        reason: { type: string, example: 广告内容 }
+        status: { type: string, enum: [pending, processed, rejected], example: pending }
+        handled_by: { type: integer, nullable: true, example: 1 }
+        handled_at: { type: string, format: date-time, nullable: true }
+        note: { type: string, example: "" }
+        created_at: { type: string, format: date-time }
+    ReportPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Report" }
+        total: { type: integer, example: 30 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+    SensitiveWord:
+      type: object
+      required: [id, word, is_enabled, created_at]
+      properties:
+        id: { type: integer, example: 1 }
+        word: { type: string, example: 违禁词 }
+        is_enabled: { type: boolean, example: true }
+        created_at: { type: string, format: date-time }
+    SensitiveWordList:
+      type: array
+      items: { $ref: "#/components/schemas/SensitiveWord" }
+    ModerationLog:
+      type: object
+      required: [id, operator_id, action, target_type, target_id, reason, detail, created_at]
+      properties:
+        id: { type: integer, example: 11 }
+        operator_id: { type: integer, example: 1 }
+        action: { type: string, example: delete_thread }
+        target_type: { type: string, example: thread }
+        target_id: { type: integer, example: 10 }
+        reason: { type: string, example: 违规广告 }
+        detail: { type: object, example: {} }
+        created_at: { type: string, format: date-time }
+    ModerationLogPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ModerationLog" }
+        total: { type: integer, example: 42 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+    AdminStats:
+      type: object
+      required: [users, threads, posts, boards, reports_pending, sensitive_words]
+      properties:
+        users: { type: integer, example: 120 }
+        threads: { type: integer, example: 340 }
+        posts: { type: integer, example: 1800 }
+        boards: { type: integer, example: 5 }
+        reports_pending: { type: integer, example: 3 }
+        sensitive_words: { type: integer, example: 25 }
+
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 20, example: alice }
+        email: { type: string, format: email, example: alice@example.com }
+        password: { type: string, minLength: 8, maxLength: 72, example: Password123 }
+        captcha_id: { type: string, description: 验证码开启时必填 }
+        captcha_code: { type: string, description: 验证码开启时必填 }
+    LoginRequest:
+      type: object
+      required: [username_or_email, password]
+      properties:
+        username_or_email: { type: string, example: alice }
+        password: { type: string, example: Password123 }
+        captcha_id: { type: string, description: 验证码开启时必填 }
+        captcha_code: { type: string, description: 验证码开启时必填 }
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string }
+    LogoutRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string }
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, description: 邮件验证链接中的 token }
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, example: alice@example.com }
+    ResetPasswordRequest:
+      type: object
+      required: [token, new_password]
+      properties:
+        token: { type: string }
+        new_password: { type: string, minLength: 8, maxLength: 72, example: NewPassword123 }
+    ChangePasswordRequest:
+      type: object
+      required: [old_password, new_password]
+      properties:
+        old_password: { type: string, example: Password123 }
+        new_password: { type: string, minLength: 8, maxLength: 72, example: NewPassword123 }
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, example: alice@example.com }
+
+    UpdateProfileRequest:
       type: object
       properties:
-        items: { type: array, items: { type: object } }
-        total: { type: integer }
-        page: { type: integer }
-        page_size: { type: integer }
+        username:
+          type: string
+          minLength: 3
+          maxLength: 20
+          description: 3-20 位字母/数字/下划线,不能以下划线开头或结尾,且不能与现有用户重复
+          example: alice_new
+        bio:
+          type: string
+          maxLength: 500
+          example: 新的签名
+    CreateThreadRequest:
+      type: object
+      required: [board_slug, title, content]
+      properties:
+        board_slug: { type: string, example: general }
+        title: { type: string, minLength: 3, maxLength: 100, example: 新人报到 }
+        content: { type: string, minLength: 1, maxLength: 50000, example: 大家好 }
+    UpdateThreadRequest:
+      type: object
+      required: [board_slug, title, content]
+      properties:
+        board_slug: { type: string, example: general }
+        title: { type: string, minLength: 3, maxLength: 100, example: 新人报到 }
+        content: { type: string, minLength: 1, maxLength: 50000, example: 大家好 }
+    CreatePostRequest:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string, minLength: 1, maxLength: 50000, example: 欢迎! }
+        parent_id: { type: integer, nullable: true, description: 楼中楼父回复 ID }
+    UpdatePostRequest:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string, minLength: 1, maxLength: 50000, example: 修改后的内容 }
+    CreateBoardRequest:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 32, example: 综合讨论 }
+        slug: { type: string, minLength: 3, maxLength: 20, example: general }
+        description: { type: string, example: 新人报到、闲聊 }
+        icon: { type: string, example: chat }
+        sort_order: { type: integer, example: 1 }
+        is_visible: { type: boolean, default: true, example: true }
+    UpdateBoardRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 32, example: 综合讨论 }
+        slug: { type: string, minLength: 3, maxLength: 20, example: general }
+        description: { type: string, example: 新人报到、闲聊 }
+        icon: { type: string, example: chat }
+        sort_order: { type: integer, example: 2 }
+        is_visible: { type: boolean, example: true }
+    ToggleRequest:
+      type: object
+      required: [value]
+      properties:
+        value: { type: boolean, example: true }
+    SendMessageRequest:
+      type: object
+      required: [recipient_id, content]
+      properties:
+        recipient_id: { type: integer, example: 2 }
+        content: { type: string, minLength: 1, maxLength: 5000, example: 你好 }
+    CreateReportRequest:
+      type: object
+      required: [target_type, target_id, reason]
+      properties:
+        target_type: { type: string, enum: [thread, post, user], example: thread }
+        target_id: { type: integer, example: 10 }
+        reason: { type: string, minLength: 5, maxLength: 200, example: 广告内容 }
+    ProcessReportRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [dismiss, delete_thread, delete_post, ban_user]
+          example: delete_thread
+        note: { type: string, example: 核实后删除 }
+    MoveThreadRequest:
+      type: object
+      required: [board_slug]
+      properties:
+        board_slug: { type: string, example: tech }
+    BanUserRequest:
+      type: object
+      properties:
+        reason: { type: string, example: 违规发言 }
+    AddSensitiveWordRequest:
+      type: object
+      required: [word]
+      properties:
+        word: { type: string, minLength: 1, maxLength: 32, example: 违禁词 }
+  responses:
+    BadRequest:
+      description: 参数错误
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Unauthorized:
+      description: 未登录或令牌无效
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Forbidden:
+      description: 无权限
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 paths:
+  /api/docs/openapi.yaml:
+    get:
+      tags: [system]
+      summary: OpenAPI 3.0 契约文档
+      responses:
+        "200":
+          description: YAML 文档
+          content:
+            application/yaml:
+              schema: { type: string }
+  /healthz:
+    get:
+      tags: [system]
+      summary: 存活探针
+      responses:
+        "200":
+          description: 服务存活
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [status]
+                        properties:
+                          status: { type: string, enum: [ok] }
+  /readyz:
+    get:
+      tags: [system]
+      summary: 就绪探针(检查 PostgreSQL 与 Redis)
+      responses:
+        "200":
+          description: 依赖全部就绪
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [status]
+                        properties:
+                          status: { type: string, enum: [ready] }
+        "503":
+          description: 数据库或 Redis 不可用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /metrics:
+    get:
+      tags: [system]
+      summary: Prometheus 指标
+      responses:
+        "200":
+          description: Prometheus 文本格式指标
+          content:
+            text/plain: {}
+  /uploads/{path}:
+    get:
+      tags: [system]
+      summary: 上传文件静态访问
+      parameters:
+        - { name: path, in: path, required: true, schema: { type: string }, description: 相对路径,如 avatars/u1-123.png }
+      responses:
+        "200": { description: 文件内容 }
+        "404": { description: 文件不存在 }
+
+  /api/v1/auth/captcha:
+    get:
+      tags: [auth]
+      summary: 获取图形验证码
+      responses:
+        "200":
+          description: 验证码 ID 与 base64 PNG 图片
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Captcha" }
   /api/v1/auth/register:
     post:
       tags: [auth]
@@ -74,23 +620,24 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [username, email, password]
-              properties:
-                username: { type: string, example: alice }
-                email: { type: string, example: alice@example.com }
-                password: { type: string, example: Password123 }
-                captcha_id: { type: string }
-                captcha_code: { type: string }
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
       responses:
         "201":
-          description: 注册成功
+          description: 注册成功,返回用户资料
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Envelope" }
-        "400": { description: 参数错误 }
-        "409": { description: 用户名或邮箱已占用 }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409":
+          description: 用户名或邮箱已占用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
   /api/v1/auth/login:
     post:
       tags: [auth]
@@ -99,177 +646,142 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [username_or_email, password]
-              properties:
-                username_or_email: { type: string, example: alice }
-                password: { type: string, example: Password123 }
-                captcha_id: { type: string }
-                captcha_code: { type: string }
+            schema: { $ref: "#/components/schemas/LoginRequest" }
       responses:
         "200":
-          description: 登录成功,返回 access_token / refresh_token
+          description: 登录成功,返回令牌对
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Envelope" }
-        "401": { description: 用户名或密码错误 }
-        "403": { description: 账号被封禁 }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AuthToken" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401":
+          description: 用户名或密码错误
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "403":
+          description: 账号被封禁
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
   /api/v1/auth/refresh:
     post:
       tags: [auth]
-      summary: 刷新令牌(轮换)
+      summary: 刷新令牌(旧 refresh token 立即轮换)
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [refresh_token]
-              properties:
-                refresh_token: { type: string }
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
       responses:
-        "200": { description: 新令牌对 }
-        "401": { description: 刷新令牌无效 }
+        "200":
+          description: 新令牌对
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AuthToken" }
+        "401":
+          description: 刷新令牌无效或已失效
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
   /api/v1/auth/logout:
     post:
       tags: [auth]
-      summary: 退出(撤销刷新令牌)
+      summary: 退出登录(撤销 refresh token)
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [refresh_token]
-              properties:
-                refresh_token: { type: string }
-      responses:
-        "200": { description: 已退出 }
-  /api/v1/boards:
-    get:
-      tags: [forum]
-      summary: 版块列表
+            schema: { $ref: "#/components/schemas/LogoutRequest" }
       responses:
         "200":
-          description: 可见版块列表
+          description: 已退出
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Envelope" }
-  /api/v1/threads:
-    get:
-      tags: [forum]
-      summary: 帖子列表
-      parameters:
-        - { name: board, in: query, schema: { type: string }, description: 版块 slug }
-        - { name: sort, in: query, schema: { type: string, enum: [latest, hot] } }
-        - { name: page, in: query, schema: { type: integer, default: 1 } }
-        - { name: page_size, in: query, schema: { type: integer, default: 20 } }
-      responses:
-        "200":
-          description: 分页帖子列表
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "401":
+          description: 刷新令牌无效
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Page" }
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/auth/verify-email:
     post:
-      tags: [forum]
-      summary: 发帖
-      security: [{ bearerAuth: [] }]
+      tags: [auth]
+      summary: 邮箱验证
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [board_slug, title, content]
-              properties:
-                board_slug: { type: string, example: general }
-                title: { type: string, example: 新人报到 }
-                content: { type: string, example: 大家好 }
-      responses:
-        "201": { description: 发帖成功 }
-        "400": { description: 标题/内容/敏感词问题 }
-        "401": { description: 未登录 }
-  /api/v1/threads/{id}:
-    get:
-      tags: [forum]
-      summary: 帖子详情(浏览量 +1)
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+            schema: { $ref: "#/components/schemas/VerifyEmailRequest" }
       responses:
         "200":
-          description: 帖子详情
+          description: 邮箱已验证
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Envelope" }
-        "404": { description: 帖子不存在 }
-  /api/v1/threads/{id}/posts:
-    get:
-      tags: [forum]
-      summary: 回复列表(支持楼中楼 parent_id)
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
-        - { name: page, in: query, schema: { type: integer, default: 1 } }
-        - { name: page_size, in: query, schema: { type: integer, default: 20 } }
-      responses:
-        "200":
-          description: 分页回复
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Page" }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/auth/forgot-password:
     post:
-      tags: [forum]
-      summary: 回复帖子
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+      tags: [auth]
+      summary: 忘记密码(发送重置邮件)
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [content]
-              properties:
-                content: { type: string }
-                parent_id: { type: integer, description: 楼中楼父回复 ID }
-      responses:
-        "201": { description: 回复成功 }
-  /api/v1/threads/{id}/like:
-    post:
-      tags: [forum]
-      summary: 点赞/取消点赞帖子
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
+            schema: { $ref: "#/components/schemas/ForgotPasswordRequest" }
       responses:
         "200":
-          description: 返回 liked 与 like_count
-  /api/v1/threads/{id}/favorite:
-    post:
-      tags: [forum]
-      summary: 收藏/取消收藏
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer } }
-      responses:
-        "200":
-          description: 返回 favorited
-  /api/v1/search:
-    get:
-      tags: [search]
-      summary: 全文搜索(标题加权)
-      parameters:
-        - { name: q, in: query, required: true, schema: { type: string, minLength: 2 } }
-        - { name: page, in: query, schema: { type: integer, default: 1 } }
-        - { name: page_size, in: query, schema: { type: integer, default: 20 } }
-      responses:
-        "200":
-          description: 搜索结果
+          description: 固定返回成功,避免邮箱枚举
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Page" }
-        "400": { description: 关键词过短 }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+  /api/v1/auth/reset-password:
+    post:
+      tags: [auth]
+      summary: 使用邮件 token 重置密码
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "200":
+          description: 密码已重置,该用户所有 refresh token 失效
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
   /api/v1/users/me:
     get:
       tags: [user]
@@ -277,14 +789,46 @@ paths:
       security: [{ bearerAuth: [] }]
       responses:
         "200":
-          description: 用户资料
+          description: 完整用户资料(含邮箱与验证状态)
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Envelope" }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [user]
+      summary: 修改资料(用户名与签名)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProfileRequest" }
+      responses:
+        "200":
+          description: 更新后的用户资料
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409":
+          description: 用户名已被占用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
   /api/v1/users/me/avatar:
     post:
       tags: [user]
-      summary: 上传头像(multipart file,<=2MB)
+      summary: 上传头像(multipart,<=2MB,jpg/png/gif/webp)
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -298,17 +842,53 @@ paths:
       responses:
         "200":
           description: 返回 avatar_url
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AvatarResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/users/me/favorites:
+    get:
+      tags: [interaction]
+      summary: 我的收藏帖子
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页收藏帖子
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ThreadPage" }
   /api/v1/users/me/notifications:
     get:
       tags: [interaction]
       summary: 通知列表
       security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
       responses:
         "200":
           description: 分页通知
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Page" }
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/NotificationPage" }
   /api/v1/users/me/notifications/unread-count:
     get:
       tags: [interaction]
@@ -316,14 +896,47 @@ paths:
       security: [{ bearerAuth: [] }]
       responses:
         "200":
-          description: 返回 unread
+          description: 未读数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/UnreadResult" }
+  /api/v1/users/me/notifications/read-all:
+    post:
+      tags: [interaction]
+      summary: 全部通知标记已读
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: 已全部标记
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
   /api/v1/users/me/messages:
     get:
       tags: [interaction]
       summary: 私信会话列表
       security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: 会话列表 }
+        "200":
+          description: 会话列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ConversationList" }
     post:
       tags: [interaction]
       summary: 发送私信
@@ -332,14 +945,351 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [recipient_id, content]
-              properties:
-                recipient_id: { type: integer }
-                content: { type: string }
+            schema: { $ref: "#/components/schemas/SendMessageRequest" }
       responses:
-        "201": { description: 发送成功 }
+        "201":
+          description: 发送成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Message" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/users/me/messages/unread-count:
+    get:
+      tags: [interaction]
+      summary: 私信未读数
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: 未读数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/UnreadResult" }
+  /api/v1/users/me/messages/with/{id}:
+    get:
+      tags: [interaction]
+      summary: 与某用户的私信记录(分页)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer }, description: 对方用户 ID }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页私信记录
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/MessagePage" }
+  /api/v1/users/me/messages/{id}/read:
+    post:
+      tags: [interaction]
+      summary: 私信标记已读
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer }, description: 私信 ID }
+      responses:
+        "200":
+          description: 已标记
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+
+  /api/v1/boards:
+    get:
+      tags: [forum]
+      summary: 可见版块列表
+      responses:
+        "200":
+          description: 版块列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/BoardList" }
+  /api/v1/boards/{slug}:
+    get:
+      tags: [forum]
+      summary: 版块详情
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 版块详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Board" }
+        "404":
+          description: 版块不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/threads:
+    get:
+      tags: [forum]
+      summary: 帖子列表(latest/hot,支持版块筛选;登录后返回 is_liked/is_favorited)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: board, in: query, schema: { type: string }, description: 版块 slug }
+        - { name: sort, in: query, schema: { type: string, enum: [latest, hot], default: latest } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页帖子列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ThreadPage" }
+    post:
+      tags: [forum]
+      summary: 发帖
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateThreadRequest" }
+      responses:
+        "201":
+          description: 发帖成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Thread" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404":
+          description: 版块不存在或不可用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/threads/{id}:
+    get:
+      tags: [forum]
+      summary: 帖子详情(浏览量 +1;登录后返回 is_liked/is_favorited)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 帖子详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Thread" }
+        "404":
+          description: 帖子不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    put:
+      tags: [forum]
+      summary: 编辑自己的帖子
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateThreadRequest" }
+      responses:
+        "200":
+          description: 更新后的帖子
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Thread" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403":
+          description: 只能编辑自己的帖子
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    delete:
+      tags: [forum]
+      summary: 删除自己的帖子(软删)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "403":
+          description: 只能删除自己的帖子
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/threads/{id}/posts:
+    get:
+      tags: [forum]
+      summary: 回复列表
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页回复
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/PostPage" }
+    post:
+      tags: [forum]
+      summary: 回复帖子(支持楼中楼)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePostRequest" }
+      responses:
+        "201":
+          description: 回复成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Post" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/threads/{id}/like:
+    post:
+      tags: [interaction]
+      summary: 点赞/取消点赞帖子
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 点赞状态与最新点赞数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/LikeResult" }
+  /api/v1/threads/{id}/favorite:
+    post:
+      tags: [interaction]
+      summary: 收藏/取消收藏帖子
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 收藏状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/FavoriteResult" }
+  /api/v1/posts/{id}:
+    delete:
+      tags: [forum]
+      summary: 删除自己的回复(软删)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "403":
+          description: 只能删除自己的回复
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/posts/{id}/like:
+    post:
+      tags: [interaction]
+      summary: 点赞/取消点赞回复
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 点赞状态与最新点赞数
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/LikeResult" }
+
   /api/v1/users/{id}/follow:
     post:
       tags: [interaction]
@@ -349,43 +1299,156 @@ paths:
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
         "200":
-          description: 返回 following
+          description: 关注状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/FollowResult" }
+        "400":
+          description: 不能关注自己
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/users/{id}/followers:
+    get:
+      tags: [interaction]
+      summary: 粉丝列表
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页粉丝 ID
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/UserIDPage" }
+  /api/v1/users/{id}/following:
+    get:
+      tags: [interaction]
+      summary: 关注列表
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页关注 ID
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/UserIDPage" }
+
+  /api/v1/search:
+    get:
+      tags: [search]
+      summary: 全文搜索(标题加权,Redis 缓存 60s)
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 50 } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页搜索结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ThreadPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
   /api/v1/reports:
     post:
       tags: [admin]
-      summary: 举报(thread/post/user)
+      summary: 举报帖子/回复/用户
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [target_type, target_id, reason]
-              properties:
-                target_type: { type: string, enum: [thread, post, user] }
-                target_id: { type: integer }
-                reason: { type: string, minLength: 5 }
+            schema: { $ref: "#/components/schemas/CreateReportRequest" }
       responses:
-        "201": { description: 举报成功 }
-  /api/v1/admin/reports:
-    get:
-      tags: [admin]
-      summary: 举报列表(版主/管理员)
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - { name: status, in: query, schema: { type: string, enum: [pending, processed, rejected] } }
-      responses:
-        "200":
-          description: 分页举报
+        "201":
+          description: 举报成功
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Page" }
-        "403": { description: 无权限 }
-  /api/v1/admin/reports/{id}/process:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Report" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/v1/admin/boards:
     post:
       tags: [admin]
-      summary: 处理举报(dismiss/delete_thread/delete_post/ban_user)
+      summary: 创建版块(管理员)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBoardRequest" }
+      responses:
+        "201":
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Board" }
+        "409":
+          description: slug 已被使用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/admin/boards/{id}:
+    delete:
+      tags: [admin]
+      summary: 删除空版块(管理员)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "400":
+          description: 版块下还有帖子
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/admin/threads/{id}/sticky:
+    post:
+      tags: [admin]
+      summary: 设置置顶(admin/mod)
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
@@ -393,14 +1456,164 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [action]
-              properties:
-                action: { type: string, enum: [dismiss, delete_thread, delete_post, ban_user] }
-                note: { type: string }
+            schema: { $ref: "#/components/schemas/ToggleRequest" }
       responses:
-        "200": { description: 已处理 }
+        "200":
+          description: 置顶状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/StickyResult" }
+  /api/v1/admin/threads/{id}/essence:
+    post:
+      tags: [admin]
+      summary: 设置精华(admin/mod)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ToggleRequest" }
+      responses:
+        "200":
+          description: 精华状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/EssenceResult" }
+
+  /api/v1/admin/reports:
+    get:
+      tags: [admin]
+      summary: 举报列表(admin/mod)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, processed, rejected] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页举报
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ReportPage" }
+  /api/v1/admin/reports/{id}/process:
+    post:
+      tags: [admin]
+      summary: 处理举报(admin/mod)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProcessReportRequest" }
+      responses:
+        "200":
+          description: 已处理
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/admin/threads/{id}/delete:
+    post:
+      tags: [admin]
+      summary: 治理删除帖子(admin/mod)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+  /api/v1/admin/posts/{id}/delete:
+    post:
+      tags: [admin]
+      summary: 治理删除回复(admin/mod)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+  /api/v1/admin/threads/{id}/move:
+    post:
+      tags: [admin]
+      summary: 移帖到其他版块(admin/mod)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveThreadRequest" }
+      responses:
+        "200":
+          description: 已移版块
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+  /api/v1/admin/logs:
+    get:
+      tags: [admin]
+      summary: 治理审计日志(admin/mod)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页日志
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ModerationLogPage" }
   /api/v1/admin/users/{id}/ban:
     post:
       tags: [admin]
@@ -411,19 +1624,52 @@ paths:
       requestBody:
         content:
           application/json:
-            schema:
-              type: object
-              properties:
-                reason: { type: string }
+            schema: { $ref: "#/components/schemas/BanUserRequest" }
       responses:
-        "200": { description: 已封禁 }
+        "200":
+          description: 已封禁
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+  /api/v1/admin/users/{id}/unban:
+    post:
+      tags: [admin]
+      summary: 解封用户(管理员)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已解封
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
   /api/v1/admin/sensitive-words:
     get:
       tags: [admin]
       summary: 敏感词列表(管理员)
       security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: 敏感词列表 }
+        "200":
+          description: 敏感词列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/SensitiveWordList" }
     post:
       tags: [admin]
       summary: 新增敏感词(管理员)
@@ -432,10 +1678,33 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [word]
-              properties:
-                word: { type: string }
+            schema: { $ref: "#/components/schemas/AddSensitiveWordRequest" }
       responses:
-        "201": { description: 新增成功 }
+        "201":
+          description: 新增成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/SensitiveWord" }
+  /api/v1/admin/sensitive-words/{id}:
+    delete:
+      tags: [admin]
+      summary: 删除敏感词(管理员)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
