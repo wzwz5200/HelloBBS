@@ -243,3 +243,53 @@ func (s *Service) ResetPassword(ctx context.Context, token, newPassword string) 
 	}
 	return s.rdb.Del(ctx, resetPasswordKey+token).Err()
 }
+
+func (s *Service) ChangePassword(ctx context.Context, userID int64, oldPassword, newPassword string) error {
+	user, err := s.repo.FindUserByID(userID)
+	if err == ErrNotFound {
+		return response.NewError("user_not_found", "用户不存在", 404)
+	}
+	if err != nil {
+		return err
+	}
+	ok, err := VerifyPassword(user.PasswordHash, oldPassword)
+	if err != nil || !ok {
+		return response.NewError("old_password_invalid", "原密码错误", 400)
+	}
+	hash, err := HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.UpdatePassword(userID, hash); err != nil {
+		return err
+	}
+	return s.repo.RevokeAllUserRefreshTokens(userID, time.Now())
+}
+
+func (s *Service) ResendVerification(ctx context.Context, email string) error {
+	user, err := s.repo.FindUserByEmail(email)
+	if errors.Is(err, ErrNotFound) {
+		return nil // 防止邮箱枚举
+	}
+	if err != nil {
+		return err
+	}
+	if user.EmailVerifiedAt != nil || !s.cfg.EmailVerificationRequired {
+		return nil
+	}
+	token, err := randomToken()
+	if err != nil {
+		return err
+	}
+	if err := s.rdb.Set(ctx, verifyEmailKey+token, user.ID, verifyEmailTTL).Err(); err != nil {
+		return err
+	}
+	if s.task != nil {
+		payload, _ := json.Marshal(map[string]string{
+			"to": user.Email, "subject": "验证您的邮箱",
+			"html": mailer.VerifyEmailHTML(s.cfg.AppBaseURL, token),
+		})
+		_, _ = s.task.Enqueue(asynq.NewTask(task.TypeSendMail, payload))
+	}
+	return nil
+}

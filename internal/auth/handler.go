@@ -16,6 +16,13 @@ type Handler struct {
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
+func currentUserID(c fiber.Ctx) int64 {
+	if v, ok := c.Locals("user_id").(int64); ok {
+		return v
+	}
+	return 0
+}
+
 type registerBody struct {
 	Username    string `json:"username" validate:"required"`
 	Email       string `json:"email" validate:"required,email"`
@@ -175,4 +182,45 @@ func (h *Handler) ResetPassword(c fiber.Ctx) error {
 		return response.WriteError(c, err)
 	}
 	return response.OK(c, map[string]string{"message": "密码已重置"})
+}
+
+type changePasswordBody struct {
+	OldPassword string `json:"old_password" validate:"required"`
+	NewPassword string `json:"new_password" validate:"required,min=8,max=72"`
+}
+
+func (h *Handler) ChangePassword(c fiber.Ctx) error {
+	var body changePasswordBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	if err := validation.Struct(&body); err != nil {
+		return response.WriteError(c, response.NewError("validation_error", err.Error(), 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.ChangePassword(ctx, currentUserID(c), body.OldPassword, body.NewPassword); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "密码已修改"})
+}
+
+type resendVerificationBody struct {
+	Email string `json:"email" validate:"required,email"`
+}
+
+func (h *Handler) ResendVerification(c fiber.Ctx) error {
+	var body resendVerificationBody
+	if err := c.Bind().Body(&body); err != nil {
+		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
+	}
+	if err := validation.Struct(&body); err != nil {
+		return response.WriteError(c, response.NewError("validation_error", err.Error(), 400))
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.ResendVerification(ctx, body.Email); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "如果该邮箱存在且未验证,已发送验证邮件"})
 }

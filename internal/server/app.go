@@ -76,6 +76,8 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v1.Post("/auth/verify-email", authHandler.VerifyEmail)
 	v1.Post("/auth/forgot-password", authHandler.ForgotPassword)
 	v1.Post("/auth/reset-password", authHandler.ResetPassword)
+	v1.Post("/auth/change-password", middleware.AuthRequired(cfg.JWTSecret), authHandler.ChangePassword)
+	v1.Post("/auth/resend-verification", authHandler.ResendVerification)
 
 	me := v1.Group("/users/me", middleware.AuthRequired(cfg.JWTSecret))
 	me.Get("/", userHandler.Me)
