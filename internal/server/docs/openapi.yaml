@@ -185,6 +185,91 @@ components:
         total: { type: integer, example: 42 }
         page: { type: integer, example: 1 }
         page_size: { type: integer, example: 20 }
+    AdminThread:
+      type: object
+      required: [id, board_id, author_id, title, content, status, is_sticky, is_essence, view_count, reply_count, like_count, last_replied_at, created_at, updated_at]
+      properties:
+        id: { type: integer, example: 10 }
+        board_id: { type: integer, example: 1 }
+        author_id: { type: integer, example: 2 }
+        title: { type: string, example: 新人报到 }
+        content: { type: string, example: 大家好 }
+        status: { type: string, enum: [normal, deleted], example: normal }
+        is_sticky: { type: boolean, example: false }
+        is_essence: { type: boolean, example: false }
+        view_count: { type: integer, example: 128 }
+        reply_count: { type: integer, example: 5 }
+        like_count: { type: integer, example: 3 }
+        last_replied_at: { type: string, format: date-time }
+        last_replier_id: { type: integer, nullable: true, example: 2 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AdminThreadPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AdminThread" }
+        total: { type: integer, example: 42 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+    AdminPost:
+      type: object
+      required: [id, thread_id, author_id, parent_id, content, status, like_count, created_at, updated_at]
+      properties:
+        id: { type: integer, example: 100 }
+        thread_id: { type: integer, example: 10 }
+        author_id: { type: integer, example: 2 }
+        parent_id: { type: integer, nullable: true, example: null }
+        content: { type: string, example: 欢迎! }
+        status: { type: string, enum: [normal, deleted], example: normal }
+        like_count: { type: integer, example: 1 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AdminPostPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPost" }
+        total: { type: integer, example: 42 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+    AdminBoard:
+      type: object
+      required: [id, name, slug, description, icon, sort_order, is_visible, created_at, updated_at]
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: 综合讨论 }
+        slug: { type: string, example: general }
+        description: { type: string, example: 新人报到、闲聊 }
+        icon: { type: string, example: chat }
+        sort_order: { type: integer, example: 1 }
+        is_visible: { type: boolean, example: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AdminBoardPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AdminBoard" }
+        total: { type: integer, example: 5 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
+    UserPage:
+      type: object
+      required: [items, total, page, page_size]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/User" }
+        total: { type: integer, example: 120 }
+        page: { type: integer, example: 1 }
+        page_size: { type: integer, example: 20 }
     LikeResult:
       type: object
       required: [liked, like_count]
@@ -781,6 +866,49 @@ paths:
                     properties:
                       data: { $ref: "#/components/schemas/ActionMessage" }
         "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/auth/change-password:
+    post:
+      tags: [auth]
+      summary: 修改密码(成功后撤销该用户全部 refresh token)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangePasswordRequest" }
+      responses:
+        "200":
+          description: 密码已修改
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/auth/resend-verification:
+    post:
+      tags: [auth]
+      summary: 重发邮箱验证邮件(固定成功,防枚举)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResendVerificationRequest" }
+      responses:
+        "200":
+          description: 固定返回成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
 
   /api/v1/users/me:
     get:
@@ -851,6 +979,62 @@ paths:
                     properties:
                       data: { $ref: "#/components/schemas/AvatarResult" }
         "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/users/{id}:
+    get:
+      tags: [user]
+      summary: 用户公开主页(不暴露邮箱)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 公开用户资料
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/PublicUser" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/users/{id}/threads:
+    get:
+      tags: [user]
+      summary: 用户发布的帖子(分页)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页帖子
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ThreadPage" }
+  /api/v1/users/{id}/posts:
+    get:
+      tags: [user]
+      summary: 用户发布的回复(分页)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页回复
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/PostPage" }
   /api/v1/users/me/favorites:
     get:
       tags: [interaction]
@@ -921,6 +1105,44 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: "#/components/schemas/ActionMessage" }
+  /api/v1/users/me/notifications/{id}/read:
+    post:
+      tags: [interaction]
+      summary: 单条通知标记已读
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已标记
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/users/me/notifications/{id}:
+    delete:
+      tags: [interaction]
+      summary: 删除单条通知
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/users/me/messages:
     get:
       tags: [interaction]
@@ -994,6 +1216,23 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: "#/components/schemas/MessagePage" }
+    delete:
+      tags: [interaction]
+      summary: 删除与某用户的会话(仅对当前用户生效,对方数据保留)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer }, description: 对方用户 ID }
+      responses:
+        "200":
+          description: 会话已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ActionMessage" }
   /api/v1/users/me/messages/{id}/read:
     post:
       tags: [interaction]
@@ -1249,6 +1488,30 @@ paths:
                     properties:
                       data: { $ref: "#/components/schemas/FavoriteResult" }
   /api/v1/posts/{id}:
+    patch:
+      tags: [forum]
+      summary: 编辑自己的回复
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePostRequest" }
+      responses:
+        "200":
+          description: 更新后的回复
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Post" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
     delete:
       tags: [forum]
       summary: 删除自己的回复(软删)
@@ -1423,6 +1686,35 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
   /api/v1/admin/boards/{id}:
+    patch:
+      tags: [admin]
+      summary: 编辑版块(管理员,支持部分字段更新)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateBoardRequest" }
+      responses:
+        "200":
+          description: 更新后的版块
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/Board" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: slug 已被使用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     delete:
       tags: [admin]
       summary: 删除空版块(管理员)
@@ -1708,3 +2000,98 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: "#/components/schemas/ActionMessage" }
+  /api/v1/admin/users:
+    get:
+      tags: [admin]
+      summary: 用户列表(管理员,可按状态筛选)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [normal, banned] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页用户
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/UserPage" }
+  /api/v1/admin/threads:
+    get:
+      tags: [admin]
+      summary: 帖子列表(管理员,可按状态筛选)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [normal, deleted] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页帖子
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AdminThreadPage" }
+  /api/v1/admin/posts:
+    get:
+      tags: [admin]
+      summary: 回复列表(管理员,可按状态筛选)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [normal, deleted] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页回复
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AdminPostPage" }
+  /api/v1/admin/boards:
+    get:
+      tags: [admin]
+      summary: 版块列表(管理员,含隐藏版块)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: 分页版块
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AdminBoardPage" }
+  /api/v1/admin/stats:
+    get:
+      tags: [admin]
+      summary: 全站统计(管理员)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: 统计数字
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AdminStats" }
