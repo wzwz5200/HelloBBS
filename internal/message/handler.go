@@ -80,3 +80,13 @@ func (h *Handler) Conversations(c fiber.Ctx) error {
 	}
 	return response.OK(c, convs)
 }
+
+func (h *Handler) DeleteConversation(c fiber.Ctx) error {
+	other := fiber.Params[int64](c, "id")
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+	if err := h.svc.DeleteConversation(ctx, middleware.UserID(c), other); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "会话已删除"})
+}

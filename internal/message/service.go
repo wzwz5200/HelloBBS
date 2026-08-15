@@ -45,6 +45,13 @@ func (s *Service) MarkRead(ctx context.Context, id, userID int64) error {
 	return s.repo.MarkRead(id, userID)
 }
 
+func (s *Service) DeleteConversation(ctx context.Context, userID, otherID int64) error {
+	if otherID <= 0 {
+		return NewMsgError("invalid_id", "用户 ID 无效")
+	}
+	return s.repo.DeleteConversation(userID, otherID)
+}
+
 type ConversationDTO struct {
 	OtherID     int64  `json:"other_id"`
 	LastContent string `json:"last_content"`
