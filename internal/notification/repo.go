@@ -1,12 +1,15 @@
 package notification
 
 import (
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
 
 	"bbs/internal/model"
 )
+
+var ErrNotFound = errors.New("记录不存在")
 
 type Repo struct{ db *gorm.DB }
 
@@ -37,6 +40,17 @@ func (r *Repo) CountUnread(userID int64) (int64, error) {
 	return n, nil
 }
 
+func (r *Repo) FindOwned(id, userID int64) (*model.Notification, error) {
+	var n model.Notification
+	if err := r.db.Where("id = ? AND recipient_id = ?", id, userID).First(&n).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &n, nil
+}
+
 func (r *Repo) MarkRead(id, userID int64) error {
 	now := time.Now()
 	return r.db.Model(&model.Notification{}).
@@ -49,4 +63,9 @@ func (r *Repo) MarkAllRead(userID int64) error {
 	return r.db.Model(&model.Notification{}).
 		Where("recipient_id = ? AND is_read = ?", userID, false).
 		Updates(map[string]any{"is_read": true, "read_at": now}).Error
+}
+
+func (r *Repo) Delete(id, userID int64) error {
+	return r.db.Where("id = ? AND recipient_id = ?", id, userID).
+		Delete(&model.Notification{}).Error
 }

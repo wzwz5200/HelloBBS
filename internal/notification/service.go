@@ -8,6 +8,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"bbs/internal/model"
+	"bbs/internal/response"
 )
 
 const unreadKey = "notify:unread:"
@@ -72,10 +73,40 @@ func (s *Service) UnreadCount(ctx context.Context, userID int64) (int64, error) 
 }
 
 func (s *Service) MarkRead(ctx context.Context, id, userID int64) error {
+	n, err := s.repo.FindOwned(id, userID)
+	if err == ErrNotFound {
+		return response.NewError("notification_not_found", "通知不存在", 404)
+	}
+	if err != nil {
+		return err
+	}
+	if n.IsRead {
+		return nil
+	}
 	if err := s.repo.MarkRead(id, userID); err != nil {
 		return err
 	}
 	if s.rdb != nil {
+		key := unreadKey + itoa(userID)
+		if v, err := s.rdb.Decr(ctx, key).Result(); err == nil && v < 0 {
+			_ = s.rdb.Set(ctx, key, 0, 30*24*time.Hour).Err()
+		}
+	}
+	return nil
+}
+
+func (s *Service) Delete(ctx context.Context, id, userID int64) error {
+	n, err := s.repo.FindOwned(id, userID)
+	if err == ErrNotFound {
+		return response.NewError("notification_not_found", "通知不存在", 404)
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.repo.Delete(id, userID); err != nil {
+		return err
+	}
+	if !n.IsRead && s.rdb != nil {
 		key := unreadKey + itoa(userID)
 		if v, err := s.rdb.Decr(ctx, key).Result(); err == nil && v < 0 {
 			_ = s.rdb.Set(ctx, key, 0, 30*24*time.Hour).Err()

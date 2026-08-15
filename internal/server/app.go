@@ -110,6 +110,8 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	authMe.Get("/notifications", notifyHandler.List)
 	authMe.Get("/notifications/unread-count", notifyHandler.UnreadCount)
 	authMe.Post("/notifications/read-all", notifyHandler.MarkAllRead)
+	authMe.Post("/notifications/:id/read", notifyHandler.MarkRead)
+	authMe.Delete("/notifications/:id", notifyHandler.Delete)
 	authMe.Get("/messages", messageHandler.Conversations)
 	authMe.Get("/messages/unread-count", messageHandler.UnreadCount)
 	authMe.Post("/messages", messageHandler.Send)
