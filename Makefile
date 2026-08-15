@@ -1,4 +1,4 @@
-.PHONY: build test test-unit test-integration vet migrate-up migrate-down dev
+.PHONY: build test test-unit test-integration vet migrate-up migrate-down dev api-test
 
 build:
 	go build -o bin/server ./cmd/server
@@ -30,3 +30,6 @@ dev:
 
 admin-user:
 	go run ./cmd/initadmin
+
+api-test:
+	./scripts/api_test.sh

@@ -46,6 +46,7 @@ make dev                      # 启动 API 服务
 | `make test` | 单元 + 集成测试(集成需本机 PostgreSQL/Redis) |
 | `make test-integration` | 仅集成测试 |
 | `make vet` | 静态检查 |
+| `make api-test` | 启动服务并冒烟测试全部 API(需本机 PostgreSQL/Redis) |
 
 ## API 文档
 
@@ -65,7 +66,11 @@ make dev                      # 启动 API 服务
 make vet
 make test-unit
 make test-integration   # 需要 TEST_DATABASE_URL / TEST_REDIS_ADDR(默认指向本机)
+make api-test           # 全接口冒烟测试:自动迁移、创建管理员、启动服务并逐项断言
 ```
+
+`scripts/api_test.sh` 默认连接 `postgres://bbs:bbs@localhost:5432/bbs` 与 `localhost:6379`,
+可通过 `DATABASE_URL`、`REDIS_ADDR`、`PORT` 环境变量覆盖;邮箱验证与验证码在测试服务中默认关闭。
 
 CI(GitHub Actions)在 push/PR 时自动执行全部检查,PostgreSQL/Redis 由 CI services 提供。
 

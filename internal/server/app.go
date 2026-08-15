@@ -118,7 +118,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	authMe.Get("/messages/unread-count", messageHandler.UnreadCount)
 	authMe.Post("/messages", messageHandler.Send)
 	authMe.Get("/messages/with/:id", messageHandler.Conversation)
-	authMe.Get("/messages/:id/read", messageHandler.MarkRead)
+	authMe.Post("/messages/:id/read", messageHandler.MarkRead)
 	authMe.Delete("/messages/with/:id", messageHandler.DeleteConversation)
 
 	v1.Post("/users/:id/follow", middleware.AuthRequired(cfg.JWTSecret), followHandler.Toggle)
