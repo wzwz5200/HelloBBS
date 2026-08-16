@@ -26,6 +26,9 @@ func TestThreadCreateAwardsPoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	pointsSvc := points.NewService(db)
+	if err := pointsSvc.UpdateRule(context.Background(), "thread_create", 5, true); err != nil {
+		t.Fatal(err)
+	}
 	svc := NewService(NewRepo(db), pointsSvc)
 	uid := createPointsUser(t, db)
 	thread, err := svc.CreateThread(context.Background(), CreateThreadParams{

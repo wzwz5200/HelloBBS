@@ -79,3 +79,11 @@ func (r *Repo) VoteTx(tx *gorm.DB, pollID, optionID, userID int64) error {
 func (r *Repo) Close(id int64) error {
 	return r.db.Model(&model.Poll{}).Where("id = ?", id).Update("status", "closed").Error
 }
+
+func (r *Repo) ThreadAuthor(threadID int64) (int64, error) {
+	var t model.Thread
+	if err := r.db.First(&t, threadID).Error; err != nil {
+		return 0, err
+	}
+	return t.AuthorID, nil
+}

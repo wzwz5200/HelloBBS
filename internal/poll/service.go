@@ -97,7 +97,11 @@ func (s *Service) Close(ctx context.Context, pollID, userID int64, role string) 
 	if err != nil {
 		return response.NewError("poll_invalid", "投票不存在", 404)
 	}
-	if role != "admin" {
+	authorID, err := s.repo.ThreadAuthor(p.ThreadID)
+	if err != nil {
+		return err
+	}
+	if userID != authorID && role != "admin" {
 		return response.NewError("forbidden", "没有权限", 403)
 	}
 	if p.Status == "closed" {
@@ -111,7 +115,11 @@ func (s *Service) Reopen(ctx context.Context, pollID, userID int64, role string)
 	if err != nil {
 		return response.NewError("poll_invalid", "投票不存在", 404)
 	}
-	if role != "admin" {
+	authorID, err := s.repo.ThreadAuthor(p.ThreadID)
+	if err != nil {
+		return err
+	}
+	if userID != authorID && role != "admin" {
 		return response.NewError("forbidden", "没有权限", 403)
 	}
 	if p.Status != "closed" {

@@ -95,10 +95,10 @@ func TestReopenPoll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Close(context.Background(), p.ID, uid, "admin"); err != nil {
+	if err := svc.Close(context.Background(), p.ID, uid, "user"); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Reopen(context.Background(), p.ID, uid, "admin"); err != nil {
+	if err := svc.Reopen(context.Background(), p.ID, uid, "user"); err != nil {
 		t.Fatalf("Reopen() error = %v", err)
 	}
 	dto, err := svc.Results(context.Background(), p.ID, uid)
