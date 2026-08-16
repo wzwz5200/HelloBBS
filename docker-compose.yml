@@ -49,7 +49,7 @@ services:
     restart: unless-stopped
 
   migrate:
-    build: .
+    image: bbs-api:latest
     command: ["/usr/local/bin/migrate"]
     env_file: .env
     environment:
@@ -61,6 +61,7 @@ services:
 
   api:
     build: .
+    image: bbs-api:latest
     command: ["/usr/local/bin/server"]
     env_file: .env
     environment:
@@ -86,7 +87,7 @@ services:
     restart: unless-stopped
 
   worker:
-    build: .
+    image: bbs-api:latest
     command: ["/usr/local/bin/worker"]
     env_file: .env
     environment:
@@ -102,7 +103,7 @@ services:
     restart: unless-stopped
 
   initadmin:
-    build: .
+    image: bbs-api:latest
     command: ["/usr/local/bin/initadmin"]
     profiles: ["tools"]
     env_file: .env

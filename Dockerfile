@@ -6,10 +6,11 @@ ENV CGO_ENABLED=0 \
 
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 COPY . .
-RUN go build -o /out/server ./cmd/server \
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    go build -o /out/server ./cmd/server \
     && go build -o /out/worker ./cmd/worker \
     && go build -o /out/migrate ./cmd/migrate \
     && go build -o /out/initadmin ./cmd/initadmin

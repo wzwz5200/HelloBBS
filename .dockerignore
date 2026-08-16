@@ -1,0 +1,14 @@
+.git
+bin
+uploads
+docs
+deploy
+scripts
+.github
+.env
+.env.*
+*.md
+**/*.md
+Makefile
+.gitignore
+docker-compose.yml
