@@ -1,9 +1,10 @@
 openapi: 3.0.3
 info:
-  title: BBS API v2（二期：附件能力）
+  title: BBS API v2（二期：附件能力与运营玩法）
   version: 2.0.0
   description: |
-    第二期独立契约，当前包含完整附件能力：通用附件上传/绑定/删除/访问、头像裁剪。
+    第二期独立契约，当前包含完整附件能力（上传/绑定/删除/访问、头像裁剪）与运营玩法
+    （积分/等级、签到、排行榜、投票帖、付费附件解锁、管理端配置）。
     一期文档见 /api/docs/openapi.yaml。
 servers:
   - url: /
@@ -163,6 +164,32 @@ components:
         file_attachment_id: { type: integer, nullable: true }
         external_url: { type: string }
         text_content: { type: string }
+  responses:
+    OK:
+      description: 成功
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Envelope" }
+    BadRequest:
+      description: 请求错误
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Unauthorized:
+      description: 未登录
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Forbidden:
+      description: 无权限
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    NotFound:
+      description: 不存在
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 paths:
   /api/docs/openapi-v2.yaml:
     get:
@@ -511,6 +538,19 @@ paths:
         - bearerAuth: []
       responses:
         "200": { $ref: "#/components/responses/OK" }
+  /api/v2/admin/attachments:
+    get:
+      tags: [attachment]
+      summary: 管理端附件列表
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, active] } }
+        - { name: uploader_id, in: query, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
   /api/v2/admin/point-rules/{action}:
     put:
       tags: [points]
@@ -573,30 +613,3 @@ paths:
                 remark: { type: string }
       responses:
         "200": { $ref: "#/components/responses/OK" }
-components:
-  responses:
-    OK:
-      description: 成功
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Envelope" }
-    BadRequest:
-      description: 请求错误
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-    Unauthorized:
-      description: 未登录
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-    Forbidden:
-      description: 无权限
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-    NotFound:
-      description: 不存在
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
