@@ -11,6 +11,7 @@ import (
 
 	"bbs/internal/attachment"
 	"bbs/internal/model"
+	"bbs/internal/points"
 	"bbs/internal/response"
 	"bbs/internal/task"
 	"bbs/internal/validation"
@@ -22,6 +23,7 @@ type Service struct {
 	task        *asynq.Client
 	filter      *filter.Machine
 	attachments *attachment.Service
+	points      *points.Service
 }
 
 func NewService(repo *Repo, deps ...any) *Service {
@@ -32,6 +34,8 @@ func NewService(repo *Repo, deps ...any) *Service {
 			s.task = v
 		case *attachment.Service:
 			s.attachments = v
+		case *points.Service:
+			s.points = v
 		}
 	}
 	return s
@@ -141,10 +145,21 @@ func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*Thre
 			if err := tx.Create(t).Error; err != nil {
 				return err
 			}
-			return s.attachments.BindTx(tx, ids, p.AuthorID, "thread", t.ID)
+			if err := s.attachments.BindTx(tx, ids, p.AuthorID, "thread", t.ID); err != nil {
+				return err
+			}
+			if s.points != nil {
+				if err := s.points.AwardTx(tx, p.AuthorID, "thread_create", "thread", t.ID); err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 	} else {
 		err = s.repo.CreateThread(t)
+		if err == nil && s.points != nil {
+			err = s.points.Award(ctx, p.AuthorID, "thread_create", "thread", t.ID)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -332,10 +347,21 @@ func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID i
 			if err := tx.Create(p).Error; err != nil {
 				return err
 			}
-			return s.attachments.BindTx(tx, ids, authorID, "post", p.ID)
+			if err := s.attachments.BindTx(tx, ids, authorID, "post", p.ID); err != nil {
+				return err
+			}
+			if s.points != nil {
+				if err := s.points.AwardTx(tx, authorID, "post_create", "post", p.ID); err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 	} else {
 		err = s.repo.CreatePost(p)
+		if err == nil && s.points != nil {
+			err = s.points.Award(ctx, authorID, "post_create", "post", p.ID)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -578,10 +604,20 @@ func (s *Service) ToggleLike(ctx context.Context, userID int64, targetType strin
 		if targetType == "thread" {
 			if t, err := s.repo.FindThreadByID(targetID); err == nil {
 				s.enqueueNotification(t.AuthorID, userID, "like", "thread", targetID)
+				if s.points != nil {
+					if err := s.points.Award(ctx, t.AuthorID, "like_received", "thread", targetID); err != nil {
+						return false, 0, err
+					}
+				}
 			}
 		} else {
 			if p, err := s.repo.FindPostByID(targetID); err == nil {
 				s.enqueueNotification(p.AuthorID, userID, "like", "post", targetID)
+				if s.points != nil {
+					if err := s.points.Award(ctx, p.AuthorID, "like_received", "post", targetID); err != nil {
+						return false, 0, err
+					}
+				}
 			}
 		}
 	}
@@ -632,6 +668,13 @@ func (s *Service) ToggleFavorite(ctx context.Context, userID, threadID int64) (b
 	}
 	if err := s.repo.CreateFavorite(&model.Favorite{UserID: userID, ThreadID: threadID}); err != nil {
 		return false, err
+	}
+	if s.points != nil {
+		if t, err := s.repo.FindThreadByID(threadID); err == nil {
+			if err := s.points.Award(ctx, t.AuthorID, "favorite_received", "thread", threadID); err != nil {
+				return false, err
+			}
+		}
 	}
 	return true, nil
 }
@@ -742,10 +785,19 @@ func (s *Service) SetThreadSticky(ctx context.Context, threadID int64, sticky bo
 }
 
 func (s *Service) SetThreadEssence(ctx context.Context, threadID int64, essence bool) error {
-	if _, err := s.repo.FindThreadByID(threadID); err == ErrNotFound {
+	thread, err := s.repo.FindThreadByID(threadID)
+	if err == ErrNotFound {
 		return response.NewError("thread_not_found", "帖子不存在", 404)
 	} else if err != nil {
 		return err
 	}
-	return s.repo.SetThreadEssence(threadID, essence)
+	if err := s.repo.SetThreadEssence(threadID, essence); err != nil {
+		return err
+	}
+	if essence && s.points != nil {
+		if err := s.points.Award(ctx, thread.AuthorID, "essence", "thread", threadID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

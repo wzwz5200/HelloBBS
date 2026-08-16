@@ -26,6 +26,7 @@ import (
 	"bbs/internal/message"
 	"bbs/internal/middleware"
 	"bbs/internal/notification"
+	"bbs/internal/points"
 	"bbs/internal/redisx"
 	"bbs/internal/response"
 	"bbs/internal/search"
@@ -61,7 +62,8 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	}
 	attachmentSvc := attachment.NewService(deps.DB, st, cfg)
 	attachmentHandler := attachment.NewHandler(attachmentSvc)
-	forumSvc := forum.NewService(forum.NewRepo(deps.DB), attachmentSvc)
+	pointsSvc := points.NewService(deps.DB)
+	forumSvc := forum.NewService(forum.NewRepo(deps.DB), attachmentSvc, pointsSvc)
 	forumHandler := forum.NewHandler(forumSvc)
 	notifySvc := notification.NewService(notification.NewRepo(deps.DB), deps.RDB)
 	notifyHandler := notification.NewHandler(notifySvc)
