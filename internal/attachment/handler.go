@@ -74,7 +74,6 @@ func (h *Handler) File(c fiber.Ctx) error {
 	if err != nil {
 		return response.WriteError(c, err)
 	}
-	defer rc.Close()
 	c.Set("Content-Type", a.ContentType)
 	c.Set("Content-Length", strconv.FormatInt(a.Size, 10))
 	if strings.HasPrefix(a.ContentType, "image/") {

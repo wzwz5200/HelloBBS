@@ -51,6 +51,14 @@ func TestLoad(t *testing.T) {
 func TestLoadAttachmentDefaults(t *testing.T) {
 	t.Setenv("STORAGE_DRIVER", "")
 	t.Setenv("ATTACHMENT_MAX_SIZE_MB", "")
+	t.Setenv("S3_ENDPOINT", "")
+	t.Setenv("S3_ACCESS_KEY", "")
+	t.Setenv("S3_SECRET_KEY", "")
+	t.Setenv("S3_BUCKET", "")
+	t.Setenv("S3_REGION", "")
+	t.Setenv("S3_USE_SSL", "")
+	t.Setenv("ATTACHMENT_MAX_FILES", "")
+	t.Setenv("ATTACHMENT_MAX_PER_CONTENT", "")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)

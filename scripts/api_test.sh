@@ -130,6 +130,8 @@ api GET /readyz
 check "readyz" 200 "$STATUS"
 api GET /api/docs/openapi.yaml
 check "openapi 文档" 200 "$STATUS"
+api GET /api/docs/openapi-v2.yaml
+check "openapi v2 文档" 200 "$STATUS"
 api GET /metrics
 check "metrics" 200 "$STATUS"
 api GET /api/v1/not-exist
@@ -176,6 +178,11 @@ STATUS="$(curl -sS -o "$RESP_FILE" -w '%{http_code}' -X POST "$BASE/api/v1/users
 BODY="$(cat "$RESP_FILE")"
 check "上传头像" 200 "$STATUS"
 check "头像 URL 非空" ok "$([ -n "$(field '.data.avatar_url')" ] && echo ok || echo empty)"
+STATUS="$(curl -sS -o "$RESP_FILE" -w '%{http_code}' -X POST "$BASE/api/v2/users/me/avatar" \
+  -H "Authorization: Bearer $A_TOKEN" \
+  -F "file=@$WORK_DIR/avatar.png" -F "crop_x=0" -F "crop_y=0" -F "crop_width=1" -F "crop_height=1")"
+BODY="$(cat "$RESP_FILE")"
+check "头像裁剪参数过小 400" 400 "$STATUS"
 
 api GET "/api/v1/users/$A_ID"
 check "公开主页" 200 "$STATUS"
@@ -223,6 +230,26 @@ check "收藏帖子" 200 "$STATUS"
 api GET /api/v1/users/me/favorites "$A_TOKEN"
 check "我的收藏" 200 "$STATUS"
 check "收藏包含目标帖" ok "$([ "$(jq --argjson id "$THREAD_ID" '[.data.items[]|select(.id==$id)]|length' <<<"$BODY")" -ge 1 ] && echo ok || echo empty)"
+
+log "== 附件能力 =="
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d >"$WORK_DIR/attach.png"
+STATUS="$(curl -sS -o "$RESP_FILE" -w '%{http_code}' -X POST "$BASE/api/v2/attachments" \
+  -H "Authorization: Bearer $A_TOKEN" -F "files=@$WORK_DIR/attach.png")"
+BODY="$(cat "$RESP_FILE")"
+check "上传附件" 201 "$STATUS"
+ATT_ID="$(field '.data[0].id')"
+check "附件 pending" pending "$(field '.data[0].status')"
+api GET "/api/v2/attachments/$ATT_ID/file"
+check "pending 不可访问" 404 "$STATUS"
+api POST /api/v1/threads "$A_TOKEN" "$(jq -nc --arg t "${THREAD_TITLE}_附件" --arg c "$THREAD_CONTENT" --argjson ids "[$ATT_ID]" '{board_slug:"general",title:$t,content:$c,attachment_ids:$ids}')"
+check "发帖绑定附件" 201 "$STATUS"
+check "帖子返回附件" "$ATT_ID" "$(field '.data.attachments[0].id')"
+api GET "/api/v2/attachments/$ATT_ID/file"
+check "active 公开访问" 200 "$STATUS"
+api DELETE "/api/v2/attachments/$ATT_ID" "$A_TOKEN"
+check "删除附件" 200 "$STATUS"
+api GET "/api/v2/attachments/$ATT_ID/file"
+check "删除后不可访问" 404 "$STATUS"
 
 log "== 互动:关注/私信/通知 =="
 api POST "/api/v1/users/$B_ID/follow" "$A_TOKEN"
