@@ -14,6 +14,8 @@ type User struct {
 	Role            string         `gorm:"size:16;not null;default:user" json:"role"`
 	Status          string         `gorm:"size:16;not null;default:normal" json:"status"`
 	AvatarURL       string         `gorm:"not null;default:''" json:"avatar_url"`
+	PointsBalance   int            `gorm:"not null;default:0" json:"points_balance"`
+	TotalEarned     int            `gorm:"not null;default:0" json:"total_earned"`
 	Bio             string         `gorm:"not null;default:''" json:"bio"`
 	EmailVerifiedAt *time.Time     `json:"email_verified_at"`
 	CreatedAt       time.Time      `json:"created_at"`

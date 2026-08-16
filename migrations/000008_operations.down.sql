@@ -1,0 +1,12 @@
+DROP TABLE poll_votes;
+DROP TABLE poll_options;
+DROP TABLE polls;
+DROP TABLE attachment_purchases;
+DROP TABLE thread_resources;
+DROP TABLE checkins;
+DROP TABLE point_transactions;
+DROP TABLE levels;
+DROP TABLE point_rules;
+ALTER TABLE threads DROP COLUMN thread_type;
+ALTER TABLE users DROP COLUMN total_earned;
+ALTER TABLE users DROP COLUMN points_balance;

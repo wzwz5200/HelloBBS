@@ -12,6 +12,7 @@ type Thread struct {
 	AuthorID      int64          `gorm:"not null;index" json:"author_id"`
 	Title         string         `gorm:"size:100;not null" json:"title"`
 	Content       string         `gorm:"not null" json:"content"`
+	ThreadType    string         `gorm:"size:16;not null;default:normal" json:"thread_type"`
 	Status        string         `gorm:"size:16;not null;default:normal" json:"status"`
 	IsSticky      bool           `gorm:"not null;default:false" json:"is_sticky"`
 	IsEssence     bool           `gorm:"not null;default:false" json:"is_essence"`
