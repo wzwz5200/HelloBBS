@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm"
 
 	"bbs/internal/admin"
+	"bbs/internal/attachment"
 	"bbs/internal/auth"
 	"bbs/internal/config"
 	"bbs/internal/database"
@@ -28,6 +29,7 @@ import (
 	"bbs/internal/redisx"
 	"bbs/internal/response"
 	"bbs/internal/search"
+	"bbs/internal/storage"
 	"bbs/internal/user"
 )
 
@@ -64,6 +66,13 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	searchHandler := search.NewHandler(searchSvc)
 	adminSvc := admin.NewService(admin.NewRepo(deps.DB))
 	adminHandler := admin.NewHandler(adminSvc)
+	st, err := storage.New(cfg)
+	if err != nil {
+		log.Error("初始化存储失败", "error", err)
+		panic(err)
+	}
+	attachmentSvc := attachment.NewService(deps.DB, st, cfg)
+	attachmentHandler := attachment.NewHandler(attachmentSvc)
 
 	v1 := app.Group("/api/v1")
 	v1.Get("/auth/captcha", func(c fiber.Ctx) error {
@@ -129,6 +138,12 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v1.Get("/users/:id/posts", forumHandler.UserPosts)
 	v1.Get("/search", searchHandler.Search)
 	v1.Post("/reports", middleware.AuthRequired(cfg.JWTSecret), adminHandler.CreateReport)
+
+	v2 := app.Group("/api/v2")
+	v2.Post("/attachments", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.Upload)
+	v2.Get("/attachments", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.ListMine)
+	v2.Delete("/attachments/:id", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.Delete)
+	v2.Get("/attachments/:id/file", attachmentHandler.File)
 
 	modAdmin := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin", "mod"))
 	modAdmin.Get("/reports", adminHandler.ListReports)

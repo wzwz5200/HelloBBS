@@ -1,0 +1,87 @@
+package attachment
+
+import (
+	"context"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+
+	"bbs/internal/middleware"
+	"bbs/internal/response"
+)
+
+type Handler struct{ svc *Service }
+
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+func (h *Handler) Upload(c fiber.Ctx) error {
+	form, err := c.MultipartForm()
+	if err != nil {
+		return response.WriteError(c, response.NewError("attachment_missing", "缺少附件文件", 400))
+	}
+	headers := form.File["files"]
+	if len(headers) == 0 {
+		return response.WriteError(c, response.NewError("attachment_missing", "缺少附件文件", 400))
+	}
+	files := make([]FileInput, 0, len(headers))
+	for _, fh := range headers {
+		f, err := fh.Open()
+		if err != nil {
+			return response.WriteError(c, err)
+		}
+		defer f.Close()
+		files = append(files, FileInput{Header: fh, File: f})
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 60*time.Second)
+	defer cancel()
+	dtos, err := h.svc.Upload(ctx, middleware.UserID(c), files)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.Created(c, dtos)
+}
+
+func (h *Handler) ListMine(c fiber.Ctx) error {
+	page := fiber.Query[int](c, "page", 1)
+	pageSize := fiber.Query[int](c, "page_size", 20)
+	items, total, err := h.svc.ListMine(c.Context(), middleware.UserID(c), c.Query("status"), page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize})
+}
+
+func (h *Handler) Delete(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "附件 ID 无效", 400))
+	}
+	if err := h.svc.Delete(c.Context(), id, middleware.UserID(c), middleware.Role(c)); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "已删除"})
+}
+
+func (h *Handler) File(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	if id <= 0 {
+		return response.WriteError(c, response.NewError("invalid_id", "附件 ID 无效", 400))
+	}
+	a, rc, err := h.svc.OpenFile(c.Context(), id)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	defer rc.Close()
+	c.Set("Content-Type", a.ContentType)
+	c.Set("Content-Length", strconv.FormatInt(a.Size, 10))
+	if strings.HasPrefix(a.ContentType, "image/") {
+		c.Set("Content-Disposition", "inline")
+		c.Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		c.Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(a.OriginalName))
+	}
+	return c.SendStream(rc, int(a.Size))
+}
