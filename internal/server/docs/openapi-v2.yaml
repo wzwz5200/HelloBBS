@@ -155,6 +155,14 @@ components:
         file_attachment_id: { type: integer, nullable: true }
         external_url: { type: string }
         text_content: { type: string }
+    ResourceInput:
+      type: object
+      properties:
+        type: { type: string, enum: [file, link, text] }
+        price: { type: integer, default: 0 }
+        file_attachment_id: { type: integer, nullable: true }
+        external_url: { type: string }
+        text_content: { type: string }
 paths:
   /api/docs/openapi-v2.yaml:
     get:
@@ -279,6 +287,8 @@ paths:
                 attachment_ids:
                   type: array
                   items: { type: integer }
+                resource:
+                  $ref: "#/components/schemas/ResourceInput"
       responses:
         "201": { $ref: "#/components/responses/OK" }
   /api/v1/threads/{id}:
@@ -300,6 +310,8 @@ paths:
                 attachment_ids:
                   type: array
                   items: { type: integer }
+                resource:
+                  $ref: "#/components/schemas/ResourceInput"
       responses:
         "200": { $ref: "#/components/responses/OK" }
   /api/v1/threads/{id}/posts:
