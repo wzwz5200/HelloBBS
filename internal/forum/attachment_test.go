@@ -4,6 +4,7 @@ package forum
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 
@@ -31,7 +32,8 @@ func TestBindAttachmentsToThread(t *testing.T) {
 
 	uid := createForumUser(t, db)
 	a := &model.Attachment{
-		UploaderID: uid, OriginalName: "a.txt", StorageKey: "attachments/202608/test.txt",
+		UploaderID: uid, OriginalName: "a.txt",
+		StorageKey: fmt.Sprintf("attachments/202608/test-%s.txt", os.Getenv("ATT_TEST_ID")),
 		ContentType: "text/plain", Size: 2, Kind: "file", Status: "pending",
 	}
 	if err := db.Create(a).Error; err != nil {
@@ -58,7 +60,7 @@ func TestBindAttachmentsToThread(t *testing.T) {
 func createForumUser(t *testing.T, db *gorm.DB) int64 {
 	t.Helper()
 	u := &model.User{
-		Username: "f_" + os.Getenv("ATT_TEST_ID"), Email: "f@example.com",
+		Username: "f_" + os.Getenv("ATT_TEST_ID"), Email: "f_" + os.Getenv("ATT_TEST_ID") + "@example.com",
 		PasswordHash: "x", Role: "user", Status: "normal",
 	}
 	if err := db.Create(u).Error; err != nil {

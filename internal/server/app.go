@@ -144,6 +144,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v2.Get("/attachments", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.ListMine)
 	v2.Delete("/attachments/:id", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.Delete)
 	v2.Get("/attachments/:id/file", attachmentHandler.File)
+	v2.Post("/users/me/avatar", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.UploadAvatar)
 
 	modAdmin := v1.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin", "mod"))
 	modAdmin.Get("/reports", adminHandler.ListReports)

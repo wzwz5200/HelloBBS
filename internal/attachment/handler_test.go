@@ -40,7 +40,7 @@ func testApp(t *testing.T, db *gorm.DB) (*fiber.App, int64) {
 	svc := NewService(db, storage.NewLocal(t.TempDir()), cfg)
 	h := NewHandler(svc)
 	u := &model.User{
-		Username: "h_" + os.Getenv("ATT_TEST_ID"), Email: "h@example.com",
+		Username: "h_" + os.Getenv("ATT_TEST_ID"), Email: "h_" + os.Getenv("ATT_TEST_ID") + "@example.com",
 		PasswordHash: "x", Role: "user", Status: "normal",
 	}
 	if err := db.Create(u).Error; err != nil {

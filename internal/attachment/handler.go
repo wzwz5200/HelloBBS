@@ -85,3 +85,54 @@ func (h *Handler) File(c fiber.Ctx) error {
 	}
 	return c.SendStream(rc, int(a.Size))
 }
+
+func (h *Handler) UploadAvatar(c fiber.Ctx) error {
+	fh, err := c.FormFile("file")
+	if err != nil {
+		return response.WriteError(c, response.NewError("avatar_missing", "缺少头像文件", 400))
+	}
+	file, err := fh.Open()
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	defer file.Close()
+	box, err := parseCropBox(c)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 30*time.Second)
+	defer cancel()
+	url, err := h.svc.SaveAvatar(ctx, middleware.UserID(c), file, fh, box)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"avatar_url": url})
+}
+
+func parseCropBox(c fiber.Ctx) (*CropBox, error) {
+	vals := []string{c.FormValue("crop_x"), c.FormValue("crop_y"), c.FormValue("crop_width"), c.FormValue("crop_height")}
+	allEmpty := true
+	for _, v := range vals {
+		if v != "" {
+			allEmpty = false
+			break
+		}
+	}
+	if allEmpty {
+		return nil, nil
+	}
+	for _, v := range vals {
+		if v == "" {
+			return nil, response.NewError("crop_invalid", "裁剪参数需同时提供 x/y/width/height", 400)
+		}
+	}
+	nums := make([]int, 4)
+	for i, v := range vals {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return nil, response.NewError("crop_invalid", "裁剪参数必须为整数", 400)
+		}
+		nums[i] = n
+	}
+	return &CropBox{X: nums[0], Y: nums[1], W: nums[2], H: nums[3]}, nil
+}

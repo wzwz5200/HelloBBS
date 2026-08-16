@@ -54,7 +54,7 @@ func makeFile(t *testing.T, name, content string) FileInput {
 func createUser(t *testing.T, db *gorm.DB) int64 {
 	t.Helper()
 	u := &model.User{
-		Username: "att_" + os.Getenv("ATT_TEST_ID"), Email: "att@example.com",
+		Username: "att_" + os.Getenv("ATT_TEST_ID"), Email: "att_" + os.Getenv("ATT_TEST_ID") + "@example.com",
 		PasswordHash: "x", Role: "user", Status: "normal",
 	}
 	if err := db.Create(u).Error; err != nil {
