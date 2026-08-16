@@ -60,6 +60,17 @@ func (h *Handler) ListMine(c fiber.Ctx) error {
 	return response.OK(c, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize})
 }
 
+func (h *Handler) AdminList(c fiber.Ctx) error {
+	page := fiber.Query[int](c, "page", 1)
+	pageSize := fiber.Query[int](c, "page_size", 20)
+	uploaderID := fiber.Query[int64](c, "uploader_id", 0)
+	items, total, err := h.svc.ListAll(c.Context(), c.Query("status"), uploaderID, page, pageSize)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]any{"items": items, "total": total, "page": page, "page_size": pageSize})
+}
+
 func (h *Handler) Delete(c fiber.Ctx) error {
 	id := fiber.Params[int64](c, "id")
 	if id <= 0 {

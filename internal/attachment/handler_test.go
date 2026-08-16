@@ -4,12 +4,14 @@ package attachment
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
@@ -40,7 +42,8 @@ func testApp(t *testing.T, db *gorm.DB) (*fiber.App, int64) {
 	svc := NewService(db, storage.NewLocal(t.TempDir()), cfg)
 	h := NewHandler(svc, nil)
 	u := &model.User{
-		Username: "h_" + os.Getenv("ATT_TEST_ID"), Email: "h_" + os.Getenv("ATT_TEST_ID") + "@example.com",
+		Username: fmt.Sprintf("h%d", time.Now().UnixNano()%100000000),
+		Email:    fmt.Sprintf("h%d@example.com", time.Now().UnixNano()%100000000),
 		PasswordHash: "x", Role: "user", Status: "normal",
 	}
 	if err := db.Create(u).Error; err != nil {

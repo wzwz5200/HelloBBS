@@ -158,6 +158,34 @@ func (s *Service) ListMine(ctx context.Context, userID int64, status string, pag
 	return out, total, nil
 }
 
+func (s *Service) ListAll(ctx context.Context, status string, uploaderID int64, page, pageSize int) ([]AttachmentDTO, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 50 {
+		pageSize = 20
+	}
+	items, total, err := s.repo.ListAll(status, uploaderID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := make([]int64, 0, len(items))
+	for i := range items {
+		ids = append(ids, items[i].UploaderID)
+	}
+	names, err := s.repo.Usernames(ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]AttachmentDTO, 0, len(items))
+	for i := range items {
+		dto := ToAttachmentDTO(&items[i])
+		dto.UploaderName = names[items[i].UploaderID]
+		out = append(out, dto)
+	}
+	return out, total, nil
+}
+
 func (s *Service) Delete(ctx context.Context, id, userID int64, role string) error {
 	a, err := s.repo.FindByID(id)
 	if err == ErrNotFound {

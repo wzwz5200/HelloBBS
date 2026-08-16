@@ -168,6 +168,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v2.Post("/polls/:id/close", middleware.AuthRequired(cfg.JWTSecret), pollHandler.Close)
 
 	v2Admin := v2.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin"))
+	v2Admin.Get("/attachments", attachmentHandler.AdminList)
 	v2Admin.Get("/point-rules", pointsHandler.AdminRules)
 	v2Admin.Put("/point-rules/:action", pointsHandler.AdminUpdateRule)
 	v2Admin.Get("/levels", pointsHandler.AdminLevels)

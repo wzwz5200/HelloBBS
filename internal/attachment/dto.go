@@ -10,6 +10,7 @@ import (
 type AttachmentDTO struct {
 	ID           int64     `json:"id"`
 	UploaderID   int64     `json:"uploader_id"`
+	UploaderName string    `json:"uploader_name,omitempty"`
 	TargetType   string    `json:"target_type"`
 	TargetID     int64     `json:"target_id"`
 	OriginalName string    `json:"original_name"`

@@ -87,3 +87,42 @@ func (r *Repo) ListByTargets(targetType string, targetIDs []int64) ([]model.Atta
 func (r *Repo) SoftDelete(id int64) error {
 	return r.db.Delete(&model.Attachment{}, id).Error
 }
+
+func (r *Repo) ListAll(status string, uploaderID int64, page, pageSize int) ([]model.Attachment, int64, error) {
+	q := r.db.Model(&model.Attachment{})
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	if uploaderID > 0 {
+		q = q.Where("uploader_id = ?", uploaderID)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var items []model.Attachment
+	if err := q.Order("id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *Repo) Usernames(ids []int64) (map[int64]string, error) {
+	if len(ids) == 0 {
+		return map[int64]string{}, nil
+	}
+	type row struct {
+		ID       int64
+		Username string
+	}
+	var rows []row
+	if err := r.db.Model(&model.User{}).Select("id, username").
+		Where("id IN ?", ids).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[int64]string, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Username
+	}
+	return out, nil
+}
