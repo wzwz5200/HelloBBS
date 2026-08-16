@@ -54,7 +54,14 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	authHandler := auth.NewHandler(authSvc)
 	userSvc := user.NewService(deps.DB, cfg)
 	userHandler := user.NewHandler(userSvc)
-	forumSvc := forum.NewService(forum.NewRepo(deps.DB))
+	st, err := storage.New(cfg)
+	if err != nil {
+		log.Error("初始化存储失败", "error", err)
+		panic(err)
+	}
+	attachmentSvc := attachment.NewService(deps.DB, st, cfg)
+	attachmentHandler := attachment.NewHandler(attachmentSvc)
+	forumSvc := forum.NewService(forum.NewRepo(deps.DB), attachmentSvc)
 	forumHandler := forum.NewHandler(forumSvc)
 	notifySvc := notification.NewService(notification.NewRepo(deps.DB), deps.RDB)
 	notifyHandler := notification.NewHandler(notifySvc)
@@ -66,13 +73,6 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	searchHandler := search.NewHandler(searchSvc)
 	adminSvc := admin.NewService(admin.NewRepo(deps.DB))
 	adminHandler := admin.NewHandler(adminSvc)
-	st, err := storage.New(cfg)
-	if err != nil {
-		log.Error("初始化存储失败", "error", err)
-		panic(err)
-	}
-	attachmentSvc := attachment.NewService(deps.DB, st, cfg)
-	attachmentHandler := attachment.NewHandler(attachmentSvc)
 
 	v1 := app.Group("/api/v1")
 	v1.Get("/auth/captcha", func(c fiber.Ctx) error {

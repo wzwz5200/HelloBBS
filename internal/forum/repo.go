@@ -115,6 +115,15 @@ func (r *Repo) UpdateThreadContent(id int64, title, content string) error {
 		Updates(map[string]any{"title": title, "content": content}).Error
 }
 
+func (r *Repo) UpdateThreadContentTx(tx *gorm.DB, id int64, title, content string) error {
+	return tx.Model(&model.Thread{}).Where("id = ?", id).
+		Updates(map[string]any{"title": title, "content": content}).Error
+}
+
+func (r *Repo) Transaction(fn func(tx *gorm.DB) error) error {
+	return r.db.Transaction(fn)
+}
+
 func (r *Repo) SoftDeleteThread(id int64) error {
 	return r.db.Delete(&model.Thread{}, id).Error
 }

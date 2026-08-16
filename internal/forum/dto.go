@@ -1,6 +1,10 @@
 package forum
 
-import "time"
+import (
+	"time"
+
+	"bbs/internal/attachment"
+)
 
 type BoardDTO struct {
 	ID          int64     `json:"id"`
@@ -35,6 +39,7 @@ type ThreadDTO struct {
 	LastRepliedAt time.Time `json:"last_replied_at"`
 	LastReplierID *int64    `json:"last_replier_id"`
 	CreatedAt     time.Time `json:"created_at"`
+	Attachments   []attachment.AttachmentDTO `json:"attachments"`
 }
 
 type PostDTO struct {
@@ -45,13 +50,15 @@ type PostDTO struct {
 	Content   string    `json:"content"`
 	LikeCount int       `json:"like_count"`
 	CreatedAt time.Time `json:"created_at"`
+	Attachments []attachment.AttachmentDTO `json:"attachments"`
 }
 
 type CreateThreadParams struct {
-	BoardSlug string
-	AuthorID  int64
-	Title     string
-	Content   string
+	BoardSlug     string
+	AuthorID      int64
+	Title         string
+	Content       string
+	AttachmentIDs []int64
 }
 
 type ThreadQuery struct {
@@ -70,10 +77,11 @@ type PageResult[T any] struct {
 }
 
 type CreatePostParams struct {
-	ThreadID int64
-	AuthorID int64
-	ParentID int64
-	Content  string
+	ThreadID      int64
+	AuthorID      int64
+	ParentID      int64
+	Content       string
+	AttachmentIDs []int64
 }
 
 type CreateBoardParams struct {

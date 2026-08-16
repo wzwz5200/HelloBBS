@@ -32,9 +32,10 @@ func (h *Handler) BoardBySlug(c fiber.Ctx) error {
 }
 
 type createThreadBody struct {
-	BoardSlug string `json:"board_slug" validate:"required"`
-	Title     string `json:"title" validate:"required"`
-	Content   string `json:"content" validate:"required"`
+	BoardSlug     string   `json:"board_slug" validate:"required"`
+	Title         string   `json:"title" validate:"required"`
+	Content       string   `json:"content" validate:"required"`
+	AttachmentIDs []int64  `json:"attachment_ids"`
 }
 
 func (h *Handler) CreateThread(c fiber.Ctx) error {
@@ -49,7 +50,7 @@ func (h *Handler) CreateThread(c fiber.Ctx) error {
 	defer cancel()
 	thread, err := h.svc.CreateThread(ctx, CreateThreadParams{
 		BoardSlug: body.BoardSlug, AuthorID: middleware.UserID(c),
-		Title: body.Title, Content: body.Content,
+		Title: body.Title, Content: body.Content, AttachmentIDs: body.AttachmentIDs,
 	})
 	if err != nil {
 		return response.WriteError(c, err)
@@ -96,7 +97,7 @@ func (h *Handler) UpdateThread(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	thread, err := h.svc.UpdateThread(ctx, id, middleware.UserID(c), body.Title, body.Content)
+	thread, err := h.svc.UpdateThread(ctx, id, middleware.UserID(c), body.Title, body.Content, body.AttachmentIDs)
 	if err != nil {
 		return response.WriteError(c, err)
 	}
@@ -117,8 +118,9 @@ func (h *Handler) DeleteThread(c fiber.Ctx) error {
 }
 
 type createPostBody struct {
-	Content  string `json:"content" validate:"required"`
-	ParentID int64  `json:"parent_id"`
+	Content       string  `json:"content" validate:"required"`
+	ParentID      int64   `json:"parent_id"`
+	AttachmentIDs []int64 `json:"attachment_ids"`
 }
 
 func (h *Handler) CreatePost(c fiber.Ctx) error {
@@ -132,7 +134,7 @@ func (h *Handler) CreatePost(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	post, err := h.svc.CreatePost(ctx, id, middleware.UserID(c), body.ParentID, body.Content)
+	post, err := h.svc.CreatePost(ctx, id, middleware.UserID(c), body.ParentID, body.Content, body.AttachmentIDs)
 	if err != nil {
 		return response.WriteError(c, err)
 	}
@@ -168,7 +170,8 @@ func (h *Handler) DeletePost(c fiber.Ctx) error {
 }
 
 type updatePostBody struct {
-	Content string `json:"content" validate:"required"`
+	Content       string  `json:"content" validate:"required"`
+	AttachmentIDs []int64 `json:"attachment_ids"`
 }
 
 func (h *Handler) UpdatePost(c fiber.Ctx) error {
@@ -185,7 +188,7 @@ func (h *Handler) UpdatePost(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	post, err := h.svc.UpdatePost(ctx, id, middleware.UserID(c), body.Content)
+	post, err := h.svc.UpdatePost(ctx, id, middleware.UserID(c), body.Content, body.AttachmentIDs)
 	if err != nil {
 		return response.WriteError(c, err)
 	}

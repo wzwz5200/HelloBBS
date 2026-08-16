@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"gorm.io/gorm"
 
+	"bbs/internal/attachment"
 	"bbs/internal/model"
 	"bbs/internal/response"
 	"bbs/internal/task"
@@ -16,21 +18,34 @@ import (
 )
 
 type Service struct {
-	repo   *Repo
-	task   *asynq.Client
-	filter *filter.Machine
+	repo        *Repo
+	task        *asynq.Client
+	filter      *filter.Machine
+	attachments *attachment.Service
 }
 
-func NewService(repo *Repo, taskClient ...*asynq.Client) *Service {
+func NewService(repo *Repo, deps ...any) *Service {
 	s := &Service{repo: repo}
-	if len(taskClient) > 0 {
-		s.task = taskClient[0]
+	for _, dep := range deps {
+		switch v := dep.(type) {
+		case *asynq.Client:
+			s.task = v
+		case *attachment.Service:
+			s.attachments = v
+		}
 	}
 	return s
 }
 
 func NewServiceWithFilter(repo *Repo, taskClient *asynq.Client, f *filter.Machine) *Service {
 	return &Service{repo: repo, task: taskClient, filter: f}
+}
+
+func firstAttachmentIDs(v ...[]int64) []int64 {
+	if len(v) == 0 {
+		return nil
+	}
+	return v[0]
 }
 
 var mentionRegexp = regexp.MustCompile(`@([a-zA-Z0-9_]{3,20})`)
@@ -120,7 +135,18 @@ func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*Thre
 		BoardID: board.ID, AuthorID: p.AuthorID, Title: title, Content: content,
 		Status: "normal", LastRepliedAt: time.Now(),
 	}
-	if err := s.repo.CreateThread(t); err != nil {
+	ids := p.AttachmentIDs
+	if s.attachments != nil && len(ids) > 0 {
+		err = s.repo.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Create(t).Error; err != nil {
+				return err
+			}
+			return s.attachments.BindTx(tx, ids, p.AuthorID, "thread", t.ID)
+		})
+	} else {
+		err = s.repo.CreateThread(t)
+	}
+	if err != nil {
 		return nil, err
 	}
 	thread, err := s.repo.FindThreadByID(t.ID)
@@ -128,6 +154,13 @@ func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*Thre
 		return nil, err
 	}
 	dto := ThreadToDTO(thread, false, false)
+	if s.attachments != nil {
+		byTarget, err := s.attachments.ListByTargets(ctx, "thread", []int64{t.ID})
+		if err != nil {
+			return nil, err
+		}
+		dto.Attachments = byTarget[t.ID]
+	}
 	return &dto, nil
 }
 
@@ -182,10 +215,17 @@ func (s *Service) ThreadDetail(ctx context.Context, id, userID int64) (*ThreadDT
 	favorited, _ := s.repo.FavoriteExists(userID, id)
 	dto := ThreadToDTO(thread, liked, favorited)
 	dto.ViewCount++
+	if s.attachments != nil {
+		byTarget, err := s.attachments.ListByTargets(ctx, "thread", []int64{id})
+		if err != nil {
+			return nil, err
+		}
+		dto.Attachments = byTarget[id]
+	}
 	return &dto, nil
 }
 
-func (s *Service) UpdateThread(ctx context.Context, id, userID int64, title, content string) (*ThreadDTO, error) {
+func (s *Service) UpdateThread(ctx context.Context, id, userID int64, title, content string, attachmentIDs ...[]int64) (*ThreadDTO, error) {
 	thread, err := s.repo.FindThreadByID(id)
 	if err == ErrNotFound {
 		return nil, response.NewError("thread_not_found", "帖子不存在", 404)
@@ -204,11 +244,32 @@ func (s *Service) UpdateThread(ctx context.Context, id, userID int64, title, con
 	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
 		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
 	}
-	if err := s.repo.UpdateThreadContent(id, title, content); err != nil {
+	ids := firstAttachmentIDs(attachmentIDs...)
+	if s.attachments != nil {
+		err = s.repo.Transaction(func(tx *gorm.DB) error {
+			if err := s.repo.UpdateThreadContentTx(tx, id, title, content); err != nil {
+				return err
+			}
+			if err := s.attachments.UnbindTargetTx(tx, "thread", id); err != nil {
+				return err
+			}
+			return s.attachments.BindTx(tx, ids, userID, "thread", id)
+		})
+	} else {
+		err = s.repo.UpdateThreadContent(id, title, content)
+	}
+	if err != nil {
 		return nil, err
 	}
 	thread.Title, thread.Content = title, content
 	dto := ThreadToDTO(thread, false, false)
+	if s.attachments != nil {
+		byTarget, err := s.attachments.ListByTargets(ctx, "thread", []int64{id})
+		if err != nil {
+			return nil, err
+		}
+		dto.Attachments = byTarget[id]
+	}
 	return &dto, nil
 }
 
@@ -223,10 +284,16 @@ func (s *Service) DeleteThread(ctx context.Context, id, userID int64) error {
 	if thread.AuthorID != userID {
 		return response.NewError("forbidden", "只能删除自己的帖子", 403)
 	}
-	return s.repo.SoftDeleteThread(id)
+	if err := s.repo.SoftDeleteThread(id); err != nil {
+		return err
+	}
+	if s.attachments != nil {
+		_ = s.attachments.UnbindTarget(ctx, "thread", id)
+	}
+	return nil
 }
 
-func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID int64, content string) (*PostDTO, error) {
+func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID int64, content string, attachmentIDs ...[]int64) (*PostDTO, error) {
 	thread, err := s.repo.FindThreadByID(threadID)
 	if err == ErrNotFound {
 		return nil, response.NewError("thread_not_found", "帖子不存在", 404)
@@ -259,7 +326,18 @@ func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID i
 		ThreadID: threadID, AuthorID: authorID, ParentID: parent,
 		Content: content, Status: "normal",
 	}
-	if err := s.repo.CreatePost(p); err != nil {
+	ids := firstAttachmentIDs(attachmentIDs...)
+	if s.attachments != nil && len(ids) > 0 {
+		err = s.repo.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Create(p).Error; err != nil {
+				return err
+			}
+			return s.attachments.BindTx(tx, ids, authorID, "post", p.ID)
+		})
+	} else {
+		err = s.repo.CreatePost(p)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := s.repo.UpdateThreadReplyMeta(threadID, thread.ReplyCount+1, authorID); err != nil {
@@ -276,6 +354,13 @@ func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID i
 		return nil, err
 	}
 	dto := toPostDTO(created)
+	if s.attachments != nil {
+		byTarget, err := s.attachments.ListByTargets(ctx, "post", []int64{p.ID})
+		if err != nil {
+			return nil, err
+		}
+		dto.Attachments = byTarget[p.ID]
+	}
 	return &dto, nil
 }
 
@@ -325,8 +410,19 @@ func (s *Service) ListPosts(ctx context.Context, threadID int64, page, pageSize 
 		return nil, 0, err
 	}
 	out := make([]PostDTO, 0, len(posts))
+	postIDs := make([]int64, 0, len(posts))
 	for i := range posts {
 		out = append(out, toPostDTO(&posts[i]))
+		postIDs = append(postIDs, posts[i].ID)
+	}
+	if s.attachments != nil {
+		byTarget, err := s.attachments.ListByTargets(ctx, "post", postIDs)
+		if err != nil {
+			return nil, 0, err
+		}
+		for i := range out {
+			out[i].Attachments = byTarget[out[i].ID]
+		}
 	}
 	return out, total, nil
 }
@@ -388,10 +484,16 @@ func (s *Service) DeletePost(ctx context.Context, postID, userID int64) error {
 	if post.AuthorID != userID {
 		return response.NewError("forbidden", "只能删除自己的回复", 403)
 	}
-	return s.repo.SoftDeletePost(postID)
+	if err := s.repo.SoftDeletePost(postID); err != nil {
+		return err
+	}
+	if s.attachments != nil {
+		_ = s.attachments.UnbindTarget(ctx, "post", postID)
+	}
+	return nil
 }
 
-func (s *Service) UpdatePost(ctx context.Context, postID, userID int64, content string) (*PostDTO, error) {
+func (s *Service) UpdatePost(ctx context.Context, postID, userID int64, content string, attachmentIDs ...[]int64) (*PostDTO, error) {
 	post, err := s.repo.FindPostByID(postID)
 	if err == ErrNotFound {
 		return nil, response.NewError("post_not_found", "回复不存在", 404)
@@ -409,11 +511,32 @@ func (s *Service) UpdatePost(ctx context.Context, postID, userID int64, content 
 	if matched := s.checkSensitive(content); len(matched) > 0 {
 		return nil, response.NewError("content_blocked", "内容包含违规词:"+matched[0], 400)
 	}
-	if err := s.repo.UpdatePostContent(postID, content); err != nil {
+	ids := firstAttachmentIDs(attachmentIDs...)
+	if s.attachments != nil {
+		err = s.repo.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&model.Post{}).Where("id = ?", postID).Update("content", content).Error; err != nil {
+				return err
+			}
+			if err := s.attachments.UnbindTargetTx(tx, "post", postID); err != nil {
+				return err
+			}
+			return s.attachments.BindTx(tx, ids, userID, "post", postID)
+		})
+	} else {
+		err = s.repo.UpdatePostContent(postID, content)
+	}
+	if err != nil {
 		return nil, err
 	}
 	post.Content = content
 	dto := toPostDTO(post)
+	if s.attachments != nil {
+		byTarget, err := s.attachments.ListByTargets(ctx, "post", []int64{postID})
+		if err != nil {
+			return nil, err
+		}
+		dto.Attachments = byTarget[postID]
+	}
 	return &dto, nil
 }
 
