@@ -47,6 +47,9 @@ make dev                      # 启动 API 服务
 | `make test-integration` | 仅集成测试 |
 | `make vet` | 静态检查 |
 | `make api-test` | 启动服务并冒烟测试全部 API(需本机 PostgreSQL/Redis) |
+| `make minio-up` / `make minio-down` | 启动/停止本地 MinIO(S3 兼容对象存储) |
+
+本地开发 OSS 功能：执行 `make minio-up` 启动 MinIO（API `localhost:9000`、控制台 `localhost:9001`，账号 `minioadmin`），`.env` 中设置 `STORAGE_DRIVER=s3` 即可使用 S3 兼容存储；无云服务成本。若 Docker Hub 不可达，可直接下载 MinIO 二进制运行（`curl -fsSL https://dl.min.io/server/minio/release/linux-amd64/minio -o /tmp/minio && chmod +x /tmp/minio`）。
 
 ## API 文档
 

@@ -1,4 +1,4 @@
-.PHONY: build test test-unit test-integration vet migrate-up migrate-down dev api-test
+.PHONY: build test test-unit test-integration vet migrate-up migrate-down dev api-test minio-up minio-down
 
 build:
 	go build -o bin/server ./cmd/server
@@ -33,3 +33,9 @@ admin-user:
 
 api-test:
 	./scripts/api_test.sh
+
+minio-up:
+	docker compose -f deploy/docker/minio-compose.yml up -d
+
+minio-down:
+	docker compose -f deploy/docker/minio-compose.yml down
