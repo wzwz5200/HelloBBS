@@ -61,7 +61,9 @@ make dev                      # 启动 API 服务
 
 ## 部署
 
-裸机部署(systemd + nginx)步骤见 [deploy/README.md](deploy/README.md);Docker 化迁移说明见 [deploy/docker/README.md](deploy/docker/README.md)。
+推荐 **Docker 部署**：`docker compose up -d --build` 一键启动 PostgreSQL、Redis、MinIO、API 与 worker，详见 [deploy/docker/README.md](deploy/docker/README.md)。
+
+裸机部署(systemd + nginx)步骤见 [deploy/README.md](deploy/README.md)。
 
 ## 测试
 

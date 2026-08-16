@@ -1,4 +1,4 @@
-.PHONY: build test test-unit test-integration vet migrate-up migrate-down dev api-test minio-up minio-down
+.PHONY: build test test-unit test-integration vet migrate-up migrate-down dev api-test minio-up minio-down docker-build docker-up docker-down docker-logs docker-migrate docker-admin
 
 build:
 	go build -o bin/server ./cmd/server
@@ -39,3 +39,21 @@ minio-up:
 
 minio-down:
 	docker compose -f deploy/docker/minio-compose.yml down
+
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f
+
+docker-migrate:
+	docker compose run --rm migrate
+
+docker-admin:
+	docker compose --profile tools run --rm initadmin
