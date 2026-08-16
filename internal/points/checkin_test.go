@@ -4,7 +4,10 @@ package points
 
 import (
 	"context"
+	"os"
 	"testing"
+
+	"bbs/internal/redisx"
 )
 
 func TestCheckinTwice(t *testing.T) {
@@ -36,5 +39,33 @@ func TestLeaderboardPoints(t *testing.T) {
 	}
 	if len(items) == 0 {
 		t.Fatal("排行榜为空")
+	}
+}
+
+func TestLeaderboardPointsUsesRedisCache(t *testing.T) {
+	raddr := os.Getenv("TEST_REDIS_ADDR")
+	if raddr == "" {
+		t.Skip("未设置 TEST_REDIS_ADDR")
+	}
+	db := testDB(t)
+	rdb := redisx.NewClient(raddr, "", 0)
+	svc := NewService(db, rdb)
+	uid := createUser(t, db)
+	if err := svc.Award(context.Background(), uid, "thread_create", "thread", 1); err != nil {
+		t.Fatal(err)
+	}
+	items, err := svc.LeaderboardPoints(context.Background(), "total", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) == 0 {
+		t.Fatal("排行榜为空")
+	}
+	n, err := rdb.Exists(context.Background(), "bbs:lb:points:total").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("缓存 key 不存在: exists=%d", n)
 	}
 }

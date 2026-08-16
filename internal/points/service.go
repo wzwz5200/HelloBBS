@@ -2,10 +2,12 @@ package points
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	"bbs/internal/model"
@@ -15,9 +17,16 @@ import (
 type Service struct {
 	db   *gorm.DB
 	repo *Repo
+	rdb  *redis.Client
 }
 
-func NewService(db *gorm.DB) *Service { return &Service{db: db, repo: NewRepo(db)} }
+func NewService(db *gorm.DB, rdb ...*redis.Client) *Service {
+	s := &Service{db: db, repo: NewRepo(db)}
+	if len(rdb) > 0 {
+		s.rdb = rdb[0]
+	}
+	return s
+}
 
 func (s *Service) AwardTx(tx *gorm.DB, userID int64, action, refType string, refID int64) error {
 	rule, err := s.repo.GetRuleTx(tx, action)
@@ -225,6 +234,18 @@ func (s *Service) LeaderboardPoints(ctx context.Context, typ string, limit int) 
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
+	if typ == "" {
+		typ = "total"
+	}
+	key := "bbs:lb:points:" + typ
+	if s.rdb != nil {
+		if cached, err := s.rdb.Get(ctx, key).Bytes(); err == nil {
+			var items []LeaderboardItemDTO
+			if json.Unmarshal(cached, &items) == nil {
+				return items, nil
+			}
+		}
+	}
 	var rows []LeaderboardRow
 	var err error
 	if typ == "weekly" {
@@ -242,12 +263,26 @@ func (s *Service) LeaderboardPoints(ctx context.Context, typ string, limit int) 
 			AvatarURL: row.AvatarURL, Value: row.Value,
 		})
 	}
+	if s.rdb != nil {
+		if b, err := json.Marshal(out); err == nil {
+			_ = s.rdb.Set(ctx, key, b, 60*time.Second).Err()
+		}
+	}
 	return out, nil
 }
 
 func (s *Service) LeaderboardCheckin(ctx context.Context, limit int) ([]LeaderboardItemDTO, error) {
 	if limit < 1 || limit > 100 {
 		limit = 20
+	}
+	key := "bbs:lb:checkin"
+	if s.rdb != nil {
+		if cached, err := s.rdb.Get(ctx, key).Bytes(); err == nil {
+			var items []LeaderboardItemDTO
+			if json.Unmarshal(cached, &items) == nil {
+				return items, nil
+			}
+		}
 	}
 	rows, err := s.repo.CheckinRanking(limit)
 	if err != nil {
@@ -259,6 +294,11 @@ func (s *Service) LeaderboardCheckin(ctx context.Context, limit int) ([]Leaderbo
 			Rank: i + 1, UserID: row.UserID, Username: row.Username,
 			AvatarURL: row.AvatarURL, Value: row.Value,
 		})
+	}
+	if s.rdb != nil {
+		if b, err := json.Marshal(out); err == nil {
+			_ = s.rdb.Set(ctx, key, b, 60*time.Second).Err()
+		}
 	}
 	return out, nil
 }

@@ -55,7 +55,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 
 	authSvc := auth.NewService(deps.DB, deps.RDB, cfg, deps.Tasks)
 	authHandler := auth.NewHandler(authSvc)
-	pointsSvc := points.NewService(deps.DB)
+	pointsSvc := points.NewService(deps.DB, deps.RDB)
 	userSvc := user.NewService(deps.DB, cfg, pointsSvc)
 	userHandler := user.NewHandler(userSvc)
 	st, err := storage.New(cfg)
