@@ -55,7 +55,8 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 
 	authSvc := auth.NewService(deps.DB, deps.RDB, cfg, deps.Tasks)
 	authHandler := auth.NewHandler(authSvc)
-	userSvc := user.NewService(deps.DB, cfg)
+	pointsSvc := points.NewService(deps.DB)
+	userSvc := user.NewService(deps.DB, cfg, pointsSvc)
 	userHandler := user.NewHandler(userSvc)
 	st, err := storage.New(cfg)
 	if err != nil {
@@ -63,7 +64,6 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 		panic(err)
 	}
 	attachmentSvc := attachment.NewService(deps.DB, st, cfg)
-	pointsSvc := points.NewService(deps.DB)
 	pointsHandler := points.NewHandler(pointsSvc)
 	pollSvc := poll.NewService(deps.DB)
 	resourceSvc := resource.NewService(deps.DB, pointsSvc)
