@@ -93,3 +93,5 @@ CI(GitHub Actions)在 push/PR 时自动执行全部检查,PostgreSQL/Redis 由 C
 运营玩法(积分/签到/投票)、完整附件能力、WebSocket 实时通知、第三方登录、Docker 化部署、独立搜索引擎。
 
 二期已交付：完整附件能力（批量上传/绑定/删除/访问、本地与 MinIO 存储、头像裁剪），OpenAPI v2 文档见 `/api/docs/openapi-v2.yaml`。WebSocket 实时通知不在本期范围。
+
+二期继续交付：运营玩法（积分/等级、签到、排行榜、投票帖、付费附件解锁）。
