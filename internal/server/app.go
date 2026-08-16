@@ -80,7 +80,7 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	followHandler := follow.NewHandler(followSvc)
 	searchSvc := search.NewService(search.NewRepo(deps.DB), deps.RDB)
 	searchHandler := search.NewHandler(searchSvc)
-	adminSvc := admin.NewService(admin.NewRepo(deps.DB))
+	adminSvc := admin.NewService(admin.NewRepo(deps.DB), forumSvc.CleanupThread)
 	adminHandler := admin.NewHandler(adminSvc)
 
 	v1 := app.Group("/api/v1")

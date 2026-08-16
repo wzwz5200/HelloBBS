@@ -454,10 +454,31 @@ func (s *Service) DeleteThread(ctx context.Context, id, userID int64) error {
 	if err := s.repo.SoftDeleteThread(id); err != nil {
 		return err
 	}
-	if s.attachments != nil {
-		_ = s.attachments.UnbindTarget(ctx, "thread", id)
-	}
-	return nil
+	return s.CleanupThread(ctx, id)
+}
+
+func (s *Service) CleanupThread(ctx context.Context, threadID int64) error {
+	return s.repo.Transaction(func(tx *gorm.DB) error {
+		if s.polls != nil {
+			if err := s.polls.DeleteByThreadTx(tx, threadID); err != nil {
+				return err
+			}
+		}
+		if s.resources != nil {
+			if err := s.resources.DeleteTx(tx, threadID); err != nil {
+				return err
+			}
+		}
+		if s.attachments != nil {
+			if err := s.attachments.UnbindTargetTx(tx, "thread", threadID); err != nil {
+				return err
+			}
+			if err := s.attachments.UnbindTargetTx(tx, "resource", threadID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID int64, content string, attachmentIDs ...[]int64) (*PostDTO, error) {

@@ -6,6 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"bbs/internal/model"
 	"bbs/internal/response"
 )
 
@@ -111,4 +112,21 @@ func (s *Service) SummaryByThread(ctx context.Context, threadID, userID int64) (
 		return nil, err
 	}
 	return s.Results(ctx, p.ID, userID)
+}
+
+func (s *Service) DeleteByThreadTx(tx *gorm.DB, threadID int64) error {
+	var pollIDs []int64
+	if err := tx.Model(&model.Poll{}).Where("thread_id = ?", threadID).Pluck("id", &pollIDs).Error; err != nil {
+		return err
+	}
+	if len(pollIDs) == 0 {
+		return nil
+	}
+	if err := tx.Where("poll_id IN ?", pollIDs).Delete(&model.PollVote{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("poll_id IN ?", pollIDs).Delete(&model.PollOption{}).Error; err != nil {
+		return err
+	}
+	return tx.Where("thread_id = ?", threadID).Delete(&model.Poll{}).Error
 }

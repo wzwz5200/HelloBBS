@@ -3,14 +3,26 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"bbs/internal/model"
 	"bbs/internal/response"
 )
 
-type Service struct{ repo *Repo }
+type Service struct {
+	repo          *Repo
+	cleanupThread func(ctx context.Context, threadID int64) error
+}
 
-func NewService(repo *Repo) *Service { return &Service{repo: repo} }
+func NewService(repo *Repo, cleanup ...any) *Service {
+	s := &Service{repo: repo}
+	for _, c := range cleanup {
+		if fn, ok := c.(func(context.Context, int64) error); ok {
+			s.cleanupThread = fn
+		}
+	}
+	return s
+}
 
 func (s *Service) CreateReport(ctx context.Context, reporterID int64, targetType string, targetID int64, reason string) (*model.Report, error) {
 	if targetType != "thread" && targetType != "post" && targetType != "user" {
@@ -108,6 +120,11 @@ func (s *Service) UnbanUser(ctx context.Context, userID, operatorID int64, reaso
 func (s *Service) DeleteThread(ctx context.Context, threadID, operatorID int64, reason string) error {
 	if err := s.repo.DeleteThread(threadID); err != nil {
 		return err
+	}
+	if s.cleanupThread != nil {
+		if err := s.cleanupThread(ctx, threadID); err != nil {
+			return fmt.Errorf("清理帖子附属数据失败: %w", err)
+		}
 	}
 	return s.log(ctx, operatorID, "delete_thread", "thread", threadID, reason)
 }
