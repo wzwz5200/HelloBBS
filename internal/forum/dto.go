@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"bbs/internal/attachment"
+	"bbs/internal/poll"
 )
 
 type BoardDTO struct {
@@ -40,6 +41,7 @@ type ThreadDTO struct {
 	LastReplierID *int64    `json:"last_replier_id"`
 	CreatedAt     time.Time `json:"created_at"`
 	Attachments   []attachment.AttachmentDTO `json:"attachments"`
+	Poll          *poll.PollDTO `json:"poll,omitempty"`
 }
 
 type PostDTO struct {
@@ -59,6 +61,14 @@ type CreateThreadParams struct {
 	Title         string
 	Content       string
 	AttachmentIDs []int64
+}
+
+type CreatePollParams struct {
+	BoardSlug string
+	AuthorID  int64
+	Title     string
+	Content   string
+	Options   []string
 }
 
 type ThreadQuery struct {

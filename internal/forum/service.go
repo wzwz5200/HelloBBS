@@ -12,6 +12,7 @@ import (
 	"bbs/internal/attachment"
 	"bbs/internal/model"
 	"bbs/internal/points"
+	"bbs/internal/poll"
 	"bbs/internal/response"
 	"bbs/internal/task"
 	"bbs/internal/validation"
@@ -24,6 +25,7 @@ type Service struct {
 	filter      *filter.Machine
 	attachments *attachment.Service
 	points      *points.Service
+	polls       *poll.Service
 }
 
 func NewService(repo *Repo, deps ...any) *Service {
@@ -36,6 +38,8 @@ func NewService(repo *Repo, deps ...any) *Service {
 			s.attachments = v
 		case *points.Service:
 			s.points = v
+		case *poll.Service:
+			s.polls = v
 		}
 	}
 	return s
@@ -179,6 +183,58 @@ func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*Thre
 	return &dto, nil
 }
 
+func (s *Service) CreatePollThread(ctx context.Context, p CreatePollParams) (*ThreadDTO, error) {
+	if len(p.Options) < 2 || len(p.Options) > 10 {
+		return nil, response.NewError("poll_invalid", "投票选项需为 2-10 个", 400)
+	}
+	for i := range p.Options {
+		p.Options[i] = strings.TrimSpace(p.Options[i])
+		if p.Options[i] == "" || len([]rune(p.Options[i])) > 255 {
+			return nil, response.NewError("poll_invalid", "投票选项内容无效", 400)
+		}
+	}
+	board, err := s.repo.FindBoardBySlug(p.BoardSlug)
+	if err == ErrNotFound {
+		return nil, response.NewError("board_not_found", "版块不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	title := strings.TrimSpace(p.Title)
+	content := strings.TrimSpace(p.Content)
+	if len([]rune(title)) < 3 || len([]rune(title)) > 100 {
+		return nil, response.NewError("title_invalid", "标题需为 3-100 字", 400)
+	}
+	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
+		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
+	}
+	t := &model.Thread{
+		BoardID: board.ID, AuthorID: p.AuthorID, Title: title, Content: content,
+		Status: "normal", ThreadType: "poll", LastRepliedAt: time.Now(),
+	}
+	err = s.repo.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(t).Error; err != nil {
+			return err
+		}
+		return s.polls.CreateTx(tx, t.ID, p.Options)
+	})
+	if err != nil {
+		return nil, err
+	}
+	thread, err := s.repo.FindThreadByID(t.ID)
+	if err != nil {
+		return nil, err
+	}
+	dto := ThreadToDTO(thread, false, false)
+	if s.polls != nil {
+		pollDTO, err := s.polls.SummaryByThread(ctx, t.ID, p.AuthorID)
+		if err == nil {
+			dto.Poll = pollDTO
+		}
+	}
+	return &dto, nil
+}
+
 func (s *Service) ListThreads(ctx context.Context, q ThreadQuery) ([]ThreadDTO, int64, error) {
 	if q.Page < 1 {
 		q.Page = 1
@@ -236,6 +292,12 @@ func (s *Service) ThreadDetail(ctx context.Context, id, userID int64) (*ThreadDT
 			return nil, err
 		}
 		dto.Attachments = byTarget[id]
+	}
+	if thread.ThreadType == "poll" && s.polls != nil {
+		pollDTO, err := s.polls.SummaryByThread(ctx, id, userID)
+		if err == nil {
+			dto.Poll = pollDTO
+		}
 	}
 	return &dto, nil
 }

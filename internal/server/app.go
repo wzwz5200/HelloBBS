@@ -27,6 +27,7 @@ import (
 	"bbs/internal/middleware"
 	"bbs/internal/notification"
 	"bbs/internal/points"
+	"bbs/internal/poll"
 	"bbs/internal/redisx"
 	"bbs/internal/response"
 	"bbs/internal/search"
@@ -64,7 +65,9 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	attachmentHandler := attachment.NewHandler(attachmentSvc)
 	pointsSvc := points.NewService(deps.DB)
 	pointsHandler := points.NewHandler(pointsSvc)
-	forumSvc := forum.NewService(forum.NewRepo(deps.DB), attachmentSvc, pointsSvc)
+	pollSvc := poll.NewService(deps.DB)
+	forumSvc := forum.NewService(forum.NewRepo(deps.DB), attachmentSvc, pointsSvc, pollSvc)
+	pollHandler := forum.NewPollHandler(pollSvc, forumSvc)
 	forumHandler := forum.NewHandler(forumSvc)
 	notifySvc := notification.NewService(notification.NewRepo(deps.DB), deps.RDB)
 	notifyHandler := notification.NewHandler(notifySvc)
@@ -155,6 +158,10 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v2.Get("/users/me/point-transactions", middleware.AuthRequired(cfg.JWTSecret), pointsHandler.Transactions)
 	v2.Get("/leaderboard/points", pointsHandler.LeaderboardPoints)
 	v2.Get("/leaderboard/checkin", pointsHandler.LeaderboardCheckin)
+	v2.Post("/polls", middleware.AuthRequired(cfg.JWTSecret), pollHandler.Create)
+	v2.Get("/polls/:id", middleware.OptionalAuth(cfg.JWTSecret), pollHandler.Detail)
+	v2.Post("/polls/:id/vote", middleware.AuthRequired(cfg.JWTSecret), pollHandler.Vote)
+	v2.Post("/polls/:id/close", middleware.AuthRequired(cfg.JWTSecret), pollHandler.Close)
 
 	v2Admin := v2.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin"))
 	v2Admin.Get("/point-rules", pointsHandler.AdminRules)
