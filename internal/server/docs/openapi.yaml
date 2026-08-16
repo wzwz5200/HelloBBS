@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: BBS API
   version: 1.1.0
-  description: BBS 论坛后端 API(第一期完整契约)
+  description: BBS 论坛后端 API(第一期完整契约)。二期附件能力文档见 /api/docs/openapi-v2.yaml
 servers:
   - url: /
 tags:

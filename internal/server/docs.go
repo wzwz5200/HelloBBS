@@ -18,4 +18,12 @@ func registerDocs(app *fiber.App) {
 		c.Set("Content-Type", "application/yaml")
 		return c.Send(data)
 	})
+	app.Get("/api/docs/openapi-v2.yaml", func(c fiber.Ctx) error {
+		data, err := docsFS.ReadFile("docs/openapi-v2.yaml")
+		if err != nil {
+			return fiber.NewError(fiber.StatusNotFound, "文档不存在")
+		}
+		c.Set("Content-Type", "application/yaml")
+		return c.Send(data)
+	})
 }

@@ -1,0 +1,280 @@
+openapi: 3.0.3
+info:
+  title: BBS API v2（二期：附件能力）
+  version: 2.0.0
+  description: |
+    第二期独立契约，当前包含完整附件能力：通用附件上传/绑定/删除/访问、头像裁剪。
+    一期文档见 /api/docs/openapi.yaml。
+servers:
+  - url: /
+tags:
+  - name: attachment
+    description: 附件能力
+  - name: avatar
+    description: 头像裁剪
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      required: [code, message, data, request_id]
+      properties:
+        code: { type: string, example: ok }
+        message: { type: string, example: ok }
+        data: {}
+        request_id: { type: string, example: req_xxxxxxxx }
+    ErrorEnvelope:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          properties:
+            code: { type: string, example: validation_error }
+            message: { type: string }
+            data: { nullable: true, example: null }
+    Attachment:
+      type: object
+      required: [id, uploader_id, target_type, target_id, original_name, content_type, size, sha256, kind, status, url, created_at, updated_at]
+      properties:
+        id: { type: integer, example: 1 }
+        uploader_id: { type: integer, example: 2 }
+        target_type: { type: string, enum: ["", thread, post, avatar], example: post }
+        target_id: { type: integer, example: 10 }
+        original_name: { type: string, example: photo.png }
+        content_type: { type: string, example: image/png }
+        size: { type: integer, example: 102400 }
+        sha256: { type: string, example: abc123 }
+        width: { type: integer, nullable: true, example: 800 }
+        height: { type: integer, nullable: true, example: 600 }
+        kind: { type: string, enum: [image, file], example: image }
+        status: { type: string, enum: [pending, active], example: active }
+        url: { type: string, example: /api/v2/attachments/1/file }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AttachmentList:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Attachment" }
+        total: { type: integer }
+        page: { type: integer }
+        page_size: { type: integer }
+paths:
+  /api/docs/openapi-v2.yaml:
+    get:
+      tags: [attachment]
+      summary: 二期 OpenAPI 文档
+      responses:
+        "200":
+          description: OpenAPI YAML
+  /api/v2/attachments:
+    post:
+      tags: [attachment]
+      summary: 上传附件（支持多文件）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  items: { type: string, format: binary }
+      responses:
+        "201":
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: "#/components/schemas/Attachment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    get:
+      tags: [attachment]
+      summary: 我的附件列表
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, active] } }
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: page_size, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: 列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/AttachmentList" }
+  /api/v2/attachments/{id}:
+    delete:
+      tags: [attachment]
+      summary: 删除附件（本人或 admin）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v2/attachments/{id}/file:
+    get:
+      tags: [attachment]
+      summary: 公开读取附件文件
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 文件内容
+          content:
+            application/octet-stream: {}
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v2/users/me/avatar:
+    post:
+      tags: [avatar]
+      summary: 上传头像并可选裁剪
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                crop_x: { type: integer, example: 0 }
+                crop_y: { type: integer, example: 0 }
+                crop_width: { type: integer, example: 256 }
+                crop_height: { type: integer, example: 256 }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/threads:
+    post:
+      tags: [attachment]
+      summary: 发帖并绑定附件（一期接口扩展）
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                board_slug: { type: string }
+                title: { type: string }
+                content: { type: string }
+                attachment_ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+  /api/v1/threads/{id}:
+    put:
+      tags: [attachment]
+      summary: 编辑帖子并替换附件（一期接口扩展）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                content: { type: string }
+                attachment_ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /api/v1/threads/{id}/posts:
+    post:
+      tags: [attachment]
+      summary: 回复并绑定附件（一期接口扩展）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: { type: string }
+                parent_id: { type: integer }
+                attachment_ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+  /api/v1/posts/{id}:
+    patch:
+      tags: [attachment]
+      summary: 编辑回复并替换附件（一期接口扩展）
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content: { type: string }
+                attachment_ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+components:
+  responses:
+    OK:
+      description: 成功
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Envelope" }
+    BadRequest:
+      description: 请求错误
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Unauthorized:
+      description: 未登录
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    Forbidden:
+      description: 无权限
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    NotFound:
+      description: 不存在
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
