@@ -8,6 +8,9 @@ func TestLoad(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://u:p@h:5432/db?sslmode=disable")
 	t.Setenv("REDIS_ADDR", "redis.example:6379")
 	t.Setenv("CORS_ALLOWED_ORIGINS", "https://a.com, https://b.com")
+	t.Setenv("STORAGE_DRIVER", "s3")
+	t.Setenv("S3_ENDPOINT", "http://minio.local:9000")
+	t.Setenv("ATTACHMENT_MAX_SIZE_MB", "10")
 
 	cfg, err := Load()
 	if err != nil {
@@ -33,5 +36,41 @@ func TestLoad(t *testing.T) {
 	}
 	if cfg.RedisDB != 0 {
 		t.Errorf("RedisDB = %d, want 0", cfg.RedisDB)
+	}
+	if cfg.StorageDriver != "s3" {
+		t.Errorf("StorageDriver = %q, want s3", cfg.StorageDriver)
+	}
+	if cfg.S3Endpoint != "http://minio.local:9000" {
+		t.Errorf("S3Endpoint = %q", cfg.S3Endpoint)
+	}
+	if cfg.AttachmentMaxSizeMB != 10 {
+		t.Errorf("AttachmentMaxSizeMB = %d, want 10", cfg.AttachmentMaxSizeMB)
+	}
+}
+
+func TestLoadAttachmentDefaults(t *testing.T) {
+	t.Setenv("STORAGE_DRIVER", "")
+	t.Setenv("ATTACHMENT_MAX_SIZE_MB", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.StorageDriver != "local" {
+		t.Errorf("StorageDriver = %q, want local", cfg.StorageDriver)
+	}
+	if cfg.S3Endpoint != "http://localhost:9000" {
+		t.Errorf("S3Endpoint = %q", cfg.S3Endpoint)
+	}
+	if cfg.S3Bucket != "bbs" {
+		t.Errorf("S3Bucket = %q, want bbs", cfg.S3Bucket)
+	}
+	if cfg.AttachmentMaxSizeMB != 20 {
+		t.Errorf("AttachmentMaxSizeMB = %d, want 20", cfg.AttachmentMaxSizeMB)
+	}
+	if cfg.AttachmentMaxFiles != 9 {
+		t.Errorf("AttachmentMaxFiles = %d, want 9", cfg.AttachmentMaxFiles)
+	}
+	if cfg.AttachmentMaxPerContent != 20 {
+		t.Errorf("AttachmentMaxPerContent = %d, want 20", cfg.AttachmentMaxPerContent)
 	}
 }

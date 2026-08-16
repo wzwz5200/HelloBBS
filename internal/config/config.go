@@ -26,6 +26,16 @@ type Config struct {
 	AccessTokenTTL            time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
 	RefreshTokenTTL           time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"720h"`
 	AppBaseURL                string        `env:"APP_BASE_URL" envDefault:"http://localhost:8080"`
+	StorageDriver             string        `env:"STORAGE_DRIVER" envDefault:"local"`
+	S3Endpoint                string        `env:"S3_ENDPOINT" envDefault:"http://localhost:9000"`
+	S3AccessKey               string        `env:"S3_ACCESS_KEY" envDefault:"minioadmin"`
+	S3SecretKey               string        `env:"S3_SECRET_KEY" envDefault:"minioadmin"`
+	S3Bucket                  string        `env:"S3_BUCKET" envDefault:"bbs"`
+	S3Region                  string        `env:"S3_REGION" envDefault:"us-east-1"`
+	S3UseSSL                  bool          `env:"S3_USE_SSL" envDefault:"false"`
+	AttachmentMaxSizeMB       int64         `env:"ATTACHMENT_MAX_SIZE_MB" envDefault:"20"`
+	AttachmentMaxFiles        int           `env:"ATTACHMENT_MAX_FILES" envDefault:"9"`
+	AttachmentMaxPerContent   int           `env:"ATTACHMENT_MAX_PER_CONTENT" envDefault:"20"`
 }
 
 func Load() (*Config, error) {
