@@ -13,6 +13,7 @@ import (
 	"bbs/internal/model"
 	"bbs/internal/points"
 	"bbs/internal/poll"
+	"bbs/internal/resource"
 	"bbs/internal/response"
 	"bbs/internal/task"
 	"bbs/internal/validation"
@@ -26,6 +27,7 @@ type Service struct {
 	attachments *attachment.Service
 	points      *points.Service
 	polls       *poll.Service
+	resources   *resource.Service
 }
 
 func NewService(repo *Repo, deps ...any) *Service {
@@ -40,6 +42,8 @@ func NewService(repo *Repo, deps ...any) *Service {
 			s.points = v
 		case *poll.Service:
 			s.polls = v
+		case *resource.Service:
+			s.resources = v
 		}
 	}
 	return s
@@ -144,13 +148,26 @@ func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*Thre
 		Status: "normal", LastRepliedAt: time.Now(),
 	}
 	ids := p.AttachmentIDs
-	if s.attachments != nil && len(ids) > 0 {
+	needsTx := (s.attachments != nil && len(ids) > 0) || (s.resources != nil && p.Resource != nil)
+	if needsTx {
 		err = s.repo.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Create(t).Error; err != nil {
 				return err
 			}
-			if err := s.attachments.BindTx(tx, ids, p.AuthorID, "thread", t.ID); err != nil {
-				return err
+			if len(ids) > 0 && s.attachments != nil {
+				if err := s.attachments.BindTx(tx, ids, p.AuthorID, "thread", t.ID); err != nil {
+					return err
+				}
+			}
+			if p.Resource != nil && s.resources != nil {
+				if p.Resource.Type == "file" && p.Resource.FileAttachmentID != nil && s.attachments != nil {
+					if err := s.attachments.BindTx(tx, []int64{*p.Resource.FileAttachmentID}, p.AuthorID, "resource", t.ID); err != nil {
+						return err
+					}
+				}
+				if err := s.resources.SaveTx(tx, t.ID, p.Resource); err != nil {
+					return err
+				}
 			}
 			if s.points != nil {
 				if err := s.points.AwardTx(tx, p.AuthorID, "thread_create", "thread", t.ID); err != nil {
@@ -179,6 +196,11 @@ func (s *Service) CreateThread(ctx context.Context, p CreateThreadParams) (*Thre
 			return nil, err
 		}
 		dto.Attachments = byTarget[t.ID]
+	}
+	if s.resources != nil {
+		if r, err := s.resources.DTO(ctx, t.ID, p.AuthorID, true); err == nil {
+			dto.Resource = r
+		}
 	}
 	return &dto, nil
 }
@@ -299,6 +321,11 @@ func (s *Service) ThreadDetail(ctx context.Context, id, userID int64) (*ThreadDT
 			dto.Poll = pollDTO
 		}
 	}
+	if s.resources != nil {
+		if r, err := s.resources.DTO(ctx, id, userID, thread.AuthorID == userID); err == nil {
+			dto.Resource = r
+		}
+	}
 	return &dto, nil
 }
 
@@ -346,6 +373,69 @@ func (s *Service) UpdateThread(ctx context.Context, id, userID int64, title, con
 			return nil, err
 		}
 		dto.Attachments = byTarget[id]
+	}
+	return &dto, nil
+}
+
+func (s *Service) UpdateThreadWithResource(ctx context.Context, id, userID int64, title, content string, attachmentIDs []int64, res *resource.ResourceInput, resourceSet bool) (*ThreadDTO, error) {
+	thread, err := s.repo.FindThreadByID(id)
+	if err == ErrNotFound {
+		return nil, response.NewError("thread_not_found", "帖子不存在", 404)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if thread.AuthorID != userID {
+		return nil, response.NewError("forbidden", "只能编辑自己的帖子", 403)
+	}
+	title = strings.TrimSpace(title)
+	content = strings.TrimSpace(content)
+	if len([]rune(title)) < 3 || len([]rune(title)) > 100 {
+		return nil, response.NewError("title_invalid", "标题需为 3-100 字", 400)
+	}
+	if len([]rune(content)) < 1 || len([]rune(content)) > 50000 {
+		return nil, response.NewError("content_invalid", "内容需为 1-50000 字", 400)
+	}
+	err = s.repo.Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.UpdateThreadContentTx(tx, id, title, content); err != nil {
+			return err
+		}
+		if s.attachments != nil {
+			if err := s.attachments.UnbindTargetTx(tx, "thread", id); err != nil {
+				return err
+			}
+			if err := s.attachments.BindTx(tx, attachmentIDs, userID, "thread", id); err != nil {
+				return err
+			}
+		}
+		if s.resources != nil && resourceSet {
+			if s.attachments != nil {
+				_ = s.attachments.UnbindTargetTx(tx, "resource", id)
+			}
+			if res == nil {
+				return s.resources.DeleteTx(tx, id)
+			}
+			if res.Type == "file" && res.FileAttachmentID != nil && s.attachments != nil {
+				if err := s.attachments.BindTx(tx, []int64{*res.FileAttachmentID}, userID, "resource", id); err != nil {
+					return err
+				}
+			}
+			return s.resources.SaveTx(tx, id, res)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.repo.FindThreadByID(id)
+	if err != nil {
+		return nil, err
+	}
+	dto := ThreadToDTO(updated, false, false)
+	if s.resources != nil {
+		if r, err := s.resources.DTO(ctx, id, userID, true); err == nil {
+			dto.Resource = r
+		}
 	}
 	return &dto, nil
 }

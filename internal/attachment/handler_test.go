@@ -38,7 +38,7 @@ func testApp(t *testing.T, db *gorm.DB) (*fiber.App, int64) {
 	t.Helper()
 	cfg := &config.Config{AttachmentMaxSizeMB: 20, AttachmentMaxFiles: 9, AttachmentMaxPerContent: 20}
 	svc := NewService(db, storage.NewLocal(t.TempDir()), cfg)
-	h := NewHandler(svc)
+	h := NewHandler(svc, nil)
 	u := &model.User{
 		Username: "h_" + os.Getenv("ATT_TEST_ID"), Email: "h_" + os.Getenv("ATT_TEST_ID") + "@example.com",
 		PasswordHash: "x", Role: "user", Status: "normal",

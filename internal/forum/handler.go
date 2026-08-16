@@ -2,12 +2,14 @@ package forum
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 
 	"bbs/internal/middleware"
 	"bbs/internal/response"
+	"bbs/internal/resource"
 	"bbs/internal/validation"
 )
 
@@ -36,6 +38,34 @@ type createThreadBody struct {
 	Title         string   `json:"title" validate:"required"`
 	Content       string   `json:"content" validate:"required"`
 	AttachmentIDs []int64  `json:"attachment_ids"`
+	Resource      *resource.ResourceInput `json:"resource"`
+}
+
+type ResourceField struct {
+	Value *resource.ResourceInput
+	Set   bool
+}
+
+func (f *ResourceField) UnmarshalJSON(b []byte) error {
+	f.Set = true
+	if string(b) == "null" {
+		f.Value = nil
+		return nil
+	}
+	var in resource.ResourceInput
+	if err := json.Unmarshal(b, &in); err != nil {
+		return err
+	}
+	f.Value = &in
+	return nil
+}
+
+type updateThreadBody struct {
+	BoardSlug     string        `json:"board_slug" validate:"required"`
+	Title         string        `json:"title" validate:"required"`
+	Content       string        `json:"content" validate:"required"`
+	AttachmentIDs []int64       `json:"attachment_ids"`
+	Resource      ResourceField `json:"resource"`
 }
 
 func (h *Handler) CreateThread(c fiber.Ctx) error {
@@ -51,6 +81,7 @@ func (h *Handler) CreateThread(c fiber.Ctx) error {
 	thread, err := h.svc.CreateThread(ctx, CreateThreadParams{
 		BoardSlug: body.BoardSlug, AuthorID: middleware.UserID(c),
 		Title: body.Title, Content: body.Content, AttachmentIDs: body.AttachmentIDs,
+		Resource: body.Resource,
 	})
 	if err != nil {
 		return response.WriteError(c, err)
@@ -91,13 +122,13 @@ func (h *Handler) UpdateThread(c fiber.Ctx) error {
 	if id <= 0 {
 		return response.WriteError(c, response.NewError("invalid_id", "帖子 ID 无效", 400))
 	}
-	var body createThreadBody
+	var body updateThreadBody
 	if err := c.Bind().Body(&body); err != nil {
 		return response.WriteError(c, response.NewError("invalid_body", "请求体格式错误", 400))
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
 	defer cancel()
-	thread, err := h.svc.UpdateThread(ctx, id, middleware.UserID(c), body.Title, body.Content, body.AttachmentIDs)
+	thread, err := h.svc.UpdateThreadWithResource(ctx, id, middleware.UserID(c), body.Title, body.Content, body.AttachmentIDs, body.Resource.Value, body.Resource.Set)
 	if err != nil {
 		return response.WriteError(c, err)
 	}

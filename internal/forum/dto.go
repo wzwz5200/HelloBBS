@@ -5,6 +5,7 @@ import (
 
 	"bbs/internal/attachment"
 	"bbs/internal/poll"
+	"bbs/internal/resource"
 )
 
 type BoardDTO struct {
@@ -42,6 +43,7 @@ type ThreadDTO struct {
 	CreatedAt     time.Time `json:"created_at"`
 	Attachments   []attachment.AttachmentDTO `json:"attachments"`
 	Poll          *poll.PollDTO `json:"poll,omitempty"`
+	Resource      *resource.ResourceDTO `json:"resource,omitempty"`
 }
 
 type PostDTO struct {
@@ -61,6 +63,7 @@ type CreateThreadParams struct {
 	Title         string
 	Content       string
 	AttachmentIDs []int64
+	Resource      *resource.ResourceInput
 }
 
 type CreatePollParams struct {

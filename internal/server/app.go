@@ -29,6 +29,7 @@ import (
 	"bbs/internal/points"
 	"bbs/internal/poll"
 	"bbs/internal/redisx"
+	"bbs/internal/resource"
 	"bbs/internal/response"
 	"bbs/internal/search"
 	"bbs/internal/storage"
@@ -62,11 +63,13 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 		panic(err)
 	}
 	attachmentSvc := attachment.NewService(deps.DB, st, cfg)
-	attachmentHandler := attachment.NewHandler(attachmentSvc)
 	pointsSvc := points.NewService(deps.DB)
 	pointsHandler := points.NewHandler(pointsSvc)
 	pollSvc := poll.NewService(deps.DB)
-	forumSvc := forum.NewService(forum.NewRepo(deps.DB), attachmentSvc, pointsSvc, pollSvc)
+	resourceSvc := resource.NewService(deps.DB, pointsSvc)
+	resourceHandler := resource.NewHandler(resourceSvc)
+	attachmentHandler := attachment.NewHandler(attachmentSvc, resourceSvc)
+	forumSvc := forum.NewService(forum.NewRepo(deps.DB), attachmentSvc, pointsSvc, pollSvc, resourceSvc)
 	pollHandler := forum.NewPollHandler(pollSvc, forumSvc)
 	forumHandler := forum.NewHandler(forumSvc)
 	notifySvc := notification.NewService(notification.NewRepo(deps.DB), deps.RDB)
@@ -149,8 +152,9 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v2.Post("/attachments", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.Upload)
 	v2.Get("/attachments", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.ListMine)
 	v2.Delete("/attachments/:id", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.Delete)
-	v2.Get("/attachments/:id/file", attachmentHandler.File)
+	v2.Get("/attachments/:id/file", middleware.OptionalAuth(cfg.JWTSecret), attachmentHandler.File)
 	v2.Post("/users/me/avatar", middleware.AuthRequired(cfg.JWTSecret), attachmentHandler.UploadAvatar)
+	v2.Post("/threads/:id/unlock", middleware.AuthRequired(cfg.JWTSecret), resourceHandler.Unlock)
 	v2.Post("/checkin", middleware.AuthRequired(cfg.JWTSecret), pointsHandler.Checkin)
 	v2.Get("/checkin/status", middleware.AuthRequired(cfg.JWTSecret), pointsHandler.CheckinStatus)
 	v2.Get("/checkin/history", middleware.AuthRequired(cfg.JWTSecret), pointsHandler.CheckinHistory)

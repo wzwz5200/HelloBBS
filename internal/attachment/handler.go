@@ -10,12 +10,18 @@ import (
 	"github.com/gofiber/fiber/v3"
 
 	"bbs/internal/middleware"
+	"bbs/internal/resource"
 	"bbs/internal/response"
 )
 
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc         *Service
+	resourceSvc *resource.Service
+}
 
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *Service, resourceSvc *resource.Service) *Handler {
+	return &Handler{svc: svc, resourceSvc: resourceSvc}
+}
 
 func (h *Handler) Upload(c fiber.Ctx) error {
 	form, err := c.MultipartForm()
@@ -69,6 +75,16 @@ func (h *Handler) File(c fiber.Ctx) error {
 	id := fiber.Params[int64](c, "id")
 	if id <= 0 {
 		return response.WriteError(c, response.NewError("invalid_id", "附件 ID 无效", 400))
+	}
+	userID := middleware.UserID(c)
+	if h.resourceSvc != nil {
+		allowed, err := h.resourceSvc.CheckFileAccess(c.Context(), id, userID)
+		if err != nil {
+			return response.WriteError(c, err)
+		}
+		if !allowed {
+			return response.WriteError(c, response.NewError("attachment_not_found", "附件不存在或不可访问", 404))
+		}
 	}
 	a, rc, err := h.svc.OpenFile(c.Context(), id)
 	if err != nil {
