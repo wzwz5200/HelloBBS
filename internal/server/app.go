@@ -166,6 +166,8 @@ func New(cfg *config.Config, deps Dependencies, log *slog.Logger) *fiber.App {
 	v2.Get("/polls/:id", middleware.OptionalAuth(cfg.JWTSecret), pollHandler.Detail)
 	v2.Post("/polls/:id/vote", middleware.AuthRequired(cfg.JWTSecret), pollHandler.Vote)
 	v2.Post("/polls/:id/close", middleware.AuthRequired(cfg.JWTSecret), pollHandler.Close)
+	v2.Post("/polls/:id/reopen", middleware.AuthRequired(cfg.JWTSecret), pollHandler.Reopen)
+	v2.Delete("/polls/:id", middleware.AuthRequired(cfg.JWTSecret), pollHandler.Delete)
 
 	v2Admin := v2.Group("/admin", middleware.AuthRequired(cfg.JWTSecret), middleware.RequireRole("admin"))
 	v2Admin.Get("/attachments", attachmentHandler.AdminList)

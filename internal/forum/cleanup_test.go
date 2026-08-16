@@ -73,6 +73,38 @@ func TestDeleteThreadCleansPollAndResource(t *testing.T) {
 	}
 }
 
+func TestDeletePollThread(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("未设置 TEST_DATABASE_URL")
+	}
+	db, err := database.Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pointsSvc := points.NewService(db)
+	pollSvc := poll.NewService(db)
+	resourceSvc := resource.NewService(db, pointsSvc)
+	svc := NewService(NewRepo(db), nil, pointsSvc, pollSvc, resourceSvc)
+	uid := createCleanupUser(t, db)
+	thread, err := svc.CreatePollThread(context.Background(), CreatePollParams{
+		BoardSlug: "general", AuthorID: uid, Title: "删除投票", Content: "正文", Options: []string{"A", "B"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeletePollThread(context.Background(), thread.ID, uid, "user"); err != nil {
+		t.Fatal(err)
+	}
+	var polls int64
+	if err := db.Model(&model.Poll{}).Where("thread_id = ?", thread.ID).Count(&polls).Error; err != nil {
+		t.Fatal(err)
+	}
+	if polls != 0 {
+		t.Errorf("删除投票后 polls 残留: %d", polls)
+	}
+}
+
 func createCleanupUser(t *testing.T, db *gorm.DB) int64 {
 	t.Helper()
 	ts := time.Now().UnixNano() % 100000000

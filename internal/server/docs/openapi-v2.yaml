@@ -446,6 +446,15 @@ paths:
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
         "200": { $ref: "#/components/responses/OK" }
+    delete:
+      tags: [poll]
+      summary: 删除投票帖
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
   /api/v2/polls/{id}/vote:
     post:
       tags: [poll]
@@ -467,6 +476,16 @@ paths:
     post:
       tags: [poll]
       summary: 关闭投票
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /api/v2/polls/{id}/reopen:
+    post:
+      tags: [poll]
+      summary: 重新开启投票
       security:
         - bearerAuth: []
       parameters:

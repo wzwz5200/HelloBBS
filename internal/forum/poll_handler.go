@@ -89,3 +89,45 @@ func (h *PollHandler) Close(c fiber.Ctx) error {
 	}
 	return response.OK(c, map[string]string{"message": "已关闭"})
 }
+
+func (h *PollHandler) Reopen(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	userID := middleware.UserID(c)
+	role := middleware.Role(c)
+	result, err := h.svc.Results(c.Context(), id, userID)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	thread, err := h.fsvc.repo.FindThreadByID(result.ThreadID)
+	if err != nil {
+		return response.WriteError(c, response.NewError("thread_not_found", "帖子不存在", 404))
+	}
+	if thread.AuthorID != userID && role != "admin" {
+		return response.WriteError(c, response.NewError("forbidden", "没有权限", 403))
+	}
+	if err := h.svc.Reopen(c.Context(), id, userID, role); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "已重新开启"})
+}
+
+func (h *PollHandler) Delete(c fiber.Ctx) error {
+	id := fiber.Params[int64](c, "id")
+	userID := middleware.UserID(c)
+	role := middleware.Role(c)
+	result, err := h.svc.Results(c.Context(), id, userID)
+	if err != nil {
+		return response.WriteError(c, err)
+	}
+	thread, err := h.fsvc.repo.FindThreadByID(result.ThreadID)
+	if err != nil {
+		return response.WriteError(c, response.NewError("thread_not_found", "帖子不存在", 404))
+	}
+	if thread.AuthorID != userID && role != "admin" {
+		return response.WriteError(c, response.NewError("forbidden", "没有权限", 403))
+	}
+	if err := h.fsvc.DeletePollThread(c.Context(), result.ThreadID, userID, role); err != nil {
+		return response.WriteError(c, err)
+	}
+	return response.OK(c, map[string]string{"message": "已删除"})
+}

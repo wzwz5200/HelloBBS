@@ -481,6 +481,23 @@ func (s *Service) CleanupThread(ctx context.Context, threadID int64) error {
 	})
 }
 
+func (s *Service) DeletePollThread(ctx context.Context, threadID, userID int64, role string) error {
+	thread, err := s.repo.FindThreadByID(threadID)
+	if err == ErrNotFound {
+		return response.NewError("thread_not_found", "帖子不存在", 404)
+	}
+	if err != nil {
+		return err
+	}
+	if thread.AuthorID != userID && role != "admin" {
+		return response.NewError("forbidden", "没有权限", 403)
+	}
+	if err := s.repo.SoftDeleteThread(threadID); err != nil {
+		return err
+	}
+	return s.CleanupThread(ctx, threadID)
+}
+
 func (s *Service) CreatePost(ctx context.Context, threadID, authorID, parentID int64, content string, attachmentIDs ...[]int64) (*PostDTO, error) {
 	thread, err := s.repo.FindThreadByID(threadID)
 	if err == ErrNotFound {

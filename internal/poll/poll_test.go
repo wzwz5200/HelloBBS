@@ -79,3 +79,33 @@ func TestVoteOnce(t *testing.T) {
 		t.Fatal("重复投票应报错")
 	}
 }
+
+func TestReopenPoll(t *testing.T) {
+	db := testDB(t)
+	svc := NewService(db)
+	uid := createPollUser(t, db)
+	thread := &model.Thread{
+		BoardID: 1, AuthorID: uid, Title: "重开投票", Content: "正文",
+		Status: "normal", ThreadType: "poll",
+	}
+	if err := db.Create(thread).Error; err != nil {
+		t.Fatal(err)
+	}
+	p, err := svc.repo.CreateTx(db, thread.ID, []string{"A", "B"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Close(context.Background(), p.ID, uid, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Reopen(context.Background(), p.ID, uid, "admin"); err != nil {
+		t.Fatalf("Reopen() error = %v", err)
+	}
+	dto, err := svc.Results(context.Background(), p.ID, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dto.Status != "open" {
+		t.Errorf("重开后 status = %s, want open", dto.Status)
+	}
+}

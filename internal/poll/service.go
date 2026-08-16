@@ -106,6 +106,20 @@ func (s *Service) Close(ctx context.Context, pollID, userID int64, role string) 
 	return s.repo.Close(pollID)
 }
 
+func (s *Service) Reopen(ctx context.Context, pollID, userID int64, role string) error {
+	p, err := s.repo.FindByID(pollID)
+	if err != nil {
+		return response.NewError("poll_invalid", "投票不存在", 404)
+	}
+	if role != "admin" {
+		return response.NewError("forbidden", "没有权限", 403)
+	}
+	if p.Status != "closed" {
+		return response.NewError("poll_closed", "投票未关闭", 400)
+	}
+	return s.db.Model(&model.Poll{}).Where("id = ?", pollID).Update("status", "open").Error
+}
+
 func (s *Service) SummaryByThread(ctx context.Context, threadID, userID int64) (*PollDTO, error) {
 	p, err := s.repo.FindByThreadID(threadID)
 	if err != nil {
